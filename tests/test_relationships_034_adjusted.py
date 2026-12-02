@@ -195,3 +195,14 @@ def test_complete_data_adds_no_unpaired_wording_to_sets(tmp_path):
     rows[0][0] = ""
     doc = profile(write(tmp_path, ["a", "b", "c"], rows, "m.csv"), {"relationships": {"sets": [{"name": "s", "columns": ["a", "b", "c"]}]}}).document
     assert "2 of 3 pairs dropped rows as unpaired" in message(doc["relationships"]["sets"][0])
+
+
+def test_level_bound_conditional_skip_states_its_unpaired_rows(tmp_path):
+    """Codex on #88: a conditional skipped for its level count still names the rows dropped as unpaired."""
+    rnd = random.Random(6)
+    rows = [["" if i % 12 == 0 else f"{rnd.gauss(0, 1):.4f}", f"{rnd.gauss(0, 1):.4f}", f"g{i % 12}"] for i in range(120)]
+    doc = profile(write(tmp_path, ["x", "y", "many"], rows), {"target": "y", "relationships": {"condition_on": ["many"]}}).document
+    cond = next(c for c in doc["relationships"]["conditional"] if c["left"] == "x")
+    assert cond["status"] == "skipped" and cond["n"] == 110 and cond["excluded_rows"] == 10
+    msg = next(f["message"] for f in doc["findings"] if f.get("rule") == "conditional_association" and "x and y" in f["message"])
+    assert "10 rows dropped as unpaired (outside the 110 complete cases)" in msg

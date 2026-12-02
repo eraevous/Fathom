@@ -69,7 +69,7 @@ def conditional(rows, columns, index, pair, z):
                if (x := cell(r[index[left]], a)) is not None and (y := cell(r[index[right]], b)) is not None]
     levels = sorted({t[2] for t in triples if t[2] is not None}, key=str)
     if not MIN_LEVELS <= len(levels) <= MAX_LEVELS:
-        return {**base, "status": "skipped", "n": len(cases),
+        return {**base, "status": "skipped", "n": len(cases), "excluded_rows": len(rows) - len(cases),
                 "reason": f"conditioning column has {len(levels)} levels among complete cases; {MIN_LEVELS} to {MAX_LEVELS} needed"}
     marginal, why = measure(a, b, [tuple(c) for c in cases])
     within = []
