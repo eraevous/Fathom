@@ -18,14 +18,6 @@ from .rows import row_structure
 from .timeseries import time_series
 
 
-def number(value: str) -> float | None:
-    return finite_number(value)
-
-
-def rounded(n: float | None) -> float | None:
-    return stored(n)
-
-
 def infer(values: list[str], name="", meta=None) -> dict:
     meta=meta or {}
     special=infer_special(values,name)
@@ -40,7 +32,7 @@ def infer(values: list[str], name="", meta=None) -> dict:
     elif meta.get("date_format") or reaches(lambda v:parse_temporal(v,meta.get("date_format"),meta.get('frame_rate')) is not None,values,
                                             lambda hits,total,share=(.8 if re.search(r"date|release|time|stamp|clock",name,re.I) else 1):hits>=total*share):
         typ, reason = "temporal", "Local temporal formats recognized; ambiguous readings and format evidence are retained."
-    elif (all(number(v) is not None for v in values) or (re.search(r"gross|amount|cost|price|revenue|rating|score|count|quantity",name,re.I) and sum(number(v) is not None for v in values)>=.8*len(values))) and not any(re.match(r"^[+-]?0\d", v.strip()) for v in values):
+    elif (all(finite_number(v) is not None for v in values) or (re.search(r"gross|amount|cost|price|revenue|rating|score|count|quantity",name,re.I) and sum(finite_number(v) is not None for v in values)>=.8*len(values))) and not any(re.match(r"^[+-]?0\d", v.strip()) for v in values):
         typ, reason = "numeric", "Finite numeric readings (local currency/thousands syntax allowed); named numeric columns may retain up to 20% incompatible values, counted separately."
     elif len(distinct) <= 20 and len(distinct) < len(values) and len(distinct) / len(values) <= 0.8:
         typ, reason = "categorical", "At most 20 distinct strings, with repetition and distinct fraction <= 0.8."
@@ -59,13 +51,13 @@ def infer(values: list[str], name="", meta=None) -> dict:
 
 def summarize(values: list[str], typ: str, meta=None) -> dict:
     if typ == "numeric":
-        nums = [n for v in values if (n := number(v)) is not None]
+        nums = [n for v in values if (n := finite_number(v)) is not None]
         stats = {"valid": len(nums), "invalid": len(values) - len(nums),
-                 "min": rounded(min(nums)) if nums else None,
-                 "max": rounded(max(nums)) if nums else None,
-                 "mean": rounded(statistics.mean(nums)) if nums else None,
-                 "median": rounded(statistics.median(nums)) if nums else None,
-                 "population_std": rounded(statistics.pstdev(nums)) if nums else None,
+                 "min": stored(min(nums)) if nums else None,
+                 "max": stored(max(nums)) if nums else None,
+                 "mean": stored(statistics.mean(nums)) if nums else None,
+                 "median": stored(statistics.median(nums)) if nums else None,
+                 "population_std": stored(statistics.pstdev(nums)) if nums else None,
                  "zeros": sum(n == 0 for n in nums), "negatives": sum(n < 0 for n in nums)}
         return stats
     if typ == "temporal":
@@ -297,9 +289,9 @@ def rank_pairs(rows, columns, cfg, selection, candidates, dependencies):
             pair["strength"] = abs(pair["statistics"]["pearson_r"])
         elif pair["method"] == "grouped_numeric":
             means = [g["mean"] for g in pair["statistics"]["groups"] if g["mean"] is not None]
-            nums = [x for v in vectors[pair["statistics"]["numeric_column"]] if (x:=number(v)) is not None]
+            nums = [x for v in vectors[pair["statistics"]["numeric_column"]] if (x:=finite_number(v)) is not None]
             span = max(nums)-min(nums) if nums else 0
-            pair["strength"] = rounded((max(means)-min(means))/span) if means and span and math.isfinite(span) else 0
+            pair["strength"] = stored((max(means)-min(means))/span) if means and span and math.isfinite(span) else 0
     candidates.sort(key=lambda x: (-x["focus"], -x["strength"], -x["statistics"]["n"], x["left"], x["right"], x["method"]))
     selection["ranking_rule"] = "Declared target/literal question-column focus, then descriptive strength (absolute r, correlation ratio eta, Cramer V, or missing-rate spread), complete-case n, then lexical pair/method ties; grouping reservation disclosed separately; unlike scores are priority heuristics, not inferential comparisons."
     selection["selected"] = []
@@ -324,7 +316,7 @@ def rank_pairs(rows, columns, cfg, selection, candidates, dependencies):
             continue
         if pair["method"] == "pearson":
             ix, iy = [next(i for i,c in enumerate(columns) if c["name"]==name) for name in (pair["left"],pair["right"])]
-            cases = [(x,y) for row in rows if (x:=number(row[ix])) is not None and (y:=number(row[iy])) is not None]
+            cases = [(x,y) for row in rows if (x:=finite_number(row[ix])) is not None and (y:=finite_number(row[iy])) is not None]
             xs,ys = [x for x,_ in cases],[y for _,y in cases]
             try:
                 from scipy.stats import pearsonr
@@ -334,7 +326,7 @@ def rank_pairs(rows, columns, cfg, selection, candidates, dependencies):
                 import warnings
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", RuntimeWarning)
-                    p = rounded(float(pearsonr(xs,ys).pvalue))
+                    p = stored(float(pearsonr(xs,ys).pvalue))
                 pair["statistics"].update(p_value=p, p_value_status="available" if p is not None else "undefined")
                 dependencies["scipy"] = "available"
         chosen.append(pair)
