@@ -158,3 +158,18 @@ def test_inferred_types_are_labelled_on_results_and_findings(tmp_path):
     doc = profile(confounded(tmp_path), {**CFG, "columns": declared}).document
     part = next(p for p in doc["relationships"]["partial"] if p["left"] == "x")
     assert part["semantics"] == "human-declared" and part["inferred_columns"] == []
+
+
+def test_numeric_conditioning_is_not_yet_binned_and_a_binned_code_counts_as_categorical(tmp_path):
+    """HO-FTH-20261202-FR04 item 1: categorical-only for now; the skip says binning is not available *yet*."""
+    rnd = random.Random(9)
+    rows = [[f"{rnd.gauss(0, 1):.4f}", f"{rnd.gauss(0, 1):.4f}", f"{rnd.gauss(0, 1):.4f}", str(i % 3)] for i in range(120)]
+    data = write(tmp_path, ["x", "y", "znum", "zbin"], rows)
+    doc = profile(data, {"target": "y", "relationships": {"condition_on": ["znum"]}}).document
+    cond = next(c for c in doc["relationships"]["conditional"] if c["left"] == "x")
+    assert cond["status"] == "skipped" and "numeric binning is not available yet" in cond["reason"]
+    assert "never" not in cond["reason"]
+    doc = profile(data, {"target": "y", "columns": {"zbin": {"type": "categorical"}},
+                         "relationships": {"condition_on": ["zbin"]}}).document  # decoy: a binned code declared categorical
+    cond = next(c for c in doc["relationships"]["conditional"] if c["left"] == "x")
+    assert cond["status"] == "computed" and len(cond["levels"]) == 3

@@ -63,7 +63,11 @@ def conditional(rows, columns, index, pair, z):
     if z in pair:
         return {**base, "status": "skipped", "reason": "conditioning column is one of the pair"}
     if kz not in CATEGORY:
-        return {**base, "status": "skipped", "reason": f"conditioning column type is {kz}; categorical or boolean needed"}
+        # FR04 item 1 (Zach 2026-12-02): categorical-only for now, not "never binned"; numeric binning is open to explore.
+        later = ("; numeric binning is not available yet, so declare a binned column as categorical"
+                 if kz in NUMERIC else "")
+        return {**base, "status": "skipped",
+                "reason": f"conditioning column type is {kz}; categorical or boolean needed{later}"}
     cases = _complete(rows, index, columns, [left, right])
     triples = [(x, y, cell(r[index[z]], kz)) for r in rows
                if (x := cell(r[index[left]], a)) is not None and (y := cell(r[index[right]], b)) is not None]
