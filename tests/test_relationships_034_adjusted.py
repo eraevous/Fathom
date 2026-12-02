@@ -164,13 +164,15 @@ def test_inferred_types_are_labelled_on_results_and_findings(tmp_path):
 def test_a3_minimum_is_ten_cases_per_coefficient_with_a_floor_of_30(tmp_path):
     """HO-FTH-20261202-FR04 item 4 (proposal): stricter than controls + 3. Violating fixture and clean decoy."""
     from fathom.adjusted import partial_minimum
-    assert [partial_minimum(["c"] * k) for k in (1, 2, 3, 5)] == [30, 30, 40, 60]
+    from fathom.adjusted import MAX_CONTROLS
+    assert [partial_minimum(["c"] * k) for k in range(1, MAX_CONTROLS + 1)] == [30, 30, 40, 50, 60]
+    assert all(partial_minimum(["c"] * k) > k + 3 for k in range(1, MAX_CONTROLS + 1))  # stricter than #80's rule
     rnd = random.Random(8)
 
     def run(n, controls):
         rows = [[f"{rnd.gauss(0, 1):.4f}" for _ in range(2 + len(controls))] for _ in range(n)]
-        doc = profile(write(tmp_path, ["x", "y", *controls], rows, name=f"m{n}{len(controls)}.csv"),
-                      {"target": "y", "relationships": {"controls": controls}}).document
+        doc = profile(write(tmp_path, ["x", "y", *controls], rows, name=f"m{n}_{"-".join(controls)}.csv"),
+                      {"target": "y", "pair_budget": 10, "relationships": {"controls": controls}}).document
         return doc["relationships"]
 
     rel = run(20, ["c1"])  # the old rule (controls + 3 = 4) would have computed this
@@ -181,3 +183,10 @@ def test_a3_minimum_is_ten_cases_per_coefficient_with_a_floor_of_30(tmp_path):
     assert next(p for p in rel["partial"] if p["left"] == "x")["reason"] == "fewer than 40 complete cases"
     rel = run(40, ["c1", "c2", "c3"])  # decoy: exactly at the floor computes
     assert next(p for p in rel["partial"] if p["left"] == "x")["status"] == "computed"
+    for k in range(1, MAX_CONTROLS + 1):  # Codex on #87: every supported control count, below, at and displayed
+        controls = [f"k{i}" for i in range(k)]
+        need = partial_minimum(controls)
+        below, at = run(need - 1, controls), run(need, controls)
+        assert next(p for p in below["partial"] if p["left"] == "x")["reason"] == f"fewer than {need} complete cases", k
+        assert next(p for p in at["partial"] if p["left"] == "x")["status"] == "computed", k
+        assert below["bounds"]["min_partial_cases"] == at["bounds"]["min_partial_cases"] == need, k
