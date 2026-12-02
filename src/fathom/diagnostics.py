@@ -866,16 +866,25 @@ def run(rows, columns, cfg, block):
             "uncertainty": UNCERTAINTY + (TYPE_NOTE if inferred else "")}
 
 
+def outside_note(r):
+    """FR04 item 6: rows on neither declared side are named "outside split" wherever a split check is shown."""
+    n = r.get("outside_split")
+    if not n:
+        return ""
+    return (f" {n} {'row is' if n == 1 else 'rows are'} outside split (the split value is neither a declared train "
+            "nor a declared evaluation value) and left out of this check.")
+
+
 def describe(r):
     """One line per result; the five statuses never share wording."""
     status = r["status"]
     if status == "no_signal":
-        return f"{r['id']} {r['title']}: checked, not found ({r['checked']}{figures(r)})."
+        return f"{r['id']} {r['title']}: checked, not found ({r['checked']}{figures(r)})." + outside_note(r)
     if status == "not_applicable":
         return f"{r['id']} {r['title']}: not applicable, {r['reason']}."
     if status == "insufficient_data":
         count = next((f"{k.replace('_', ' ')} {v}" for k, v in r.items() if k not in ("id", "title", "status", "minimum")), "")
-        return f"{r['id']} {r['title']}: too little data to compute ({count}; minimum {r['minimum']})."
+        return f"{r['id']} {r['title']}: too little data to compute ({count}; minimum {r['minimum']})." + outside_note(r)
     if status == "failed":
         return f"{r['id']} {r['title']}: computation failed ({r['error']}); the other checks still ran."
     return signal_message(r)
@@ -900,6 +909,10 @@ def figures(r):
 
 
 def signal_message(r):
+    return _signal_message(r) + outside_note(r)
+
+
+def _signal_message(r):
     if r["id"] == "W1":
         return (f"W1: {r['groups']} groups of rows ({r['rows']} rows) share every feature value but have different targets; "
                 "example rows (1-based): " + ", ".join(map(str, r["example_rows"])) + ".")

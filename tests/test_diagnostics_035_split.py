@@ -158,3 +158,17 @@ def test_e4_lists_identifier_columns_as_not_evaluated(tmp_path):
     e4 = results(profile(data, c).document)["E4"]
     assert "order_id" in e4["not_evaluated"] and "order_id" not in {h["feature"] for h in e4["features"]}
     assert e4["status"] == "no_signal"
+
+
+def test_outside_split_rows_are_labelled_where_the_reader_sees_them(tmp_path):
+    """HO-FTH-20261202-FR04 item 6: rows on neither side read "outside split" in signal and status lines; decoy: none, no label."""
+    rows = [[f"{i}", "a" if i % 2 else "b", "test" if i >= 45 else "train", "yes" if i % 2 else "no"] for i in range(60)]
+    rows += [["3", "a", "test", "yes"], ["8", "b", "test", "no"], ["8", "b", "holdout", "no"], ["9", "a", "", "yes"]]
+    doc = profile(write(tmp_path, ["x", "colour", "fold", "label"], rows), cfg()).document
+    w2 = next(f for f in doc["findings"] if f["id"] == "diagnostics-W2")
+    assert "2 rows are outside split" in w2["message"]
+    status = next(f for f in doc["findings"] if f["id"] == "diagnostics-checks")["message"]
+    assert "2 rows are outside split" in status  # T2 checked, not found, still names them
+    clean = [r for r in rows if r[2] in ("train", "test")]
+    doc = profile(write(tmp_path, ["x", "colour", "fold", "label"], clean, "clean.csv"), cfg()).document
+    assert not any("outside split" in f["message"] for f in doc["findings"])
