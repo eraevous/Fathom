@@ -15,6 +15,17 @@ from .univariate import coefficient
 
 MAX_CONDITION, MIN_LEVELS, MAX_LEVELS, MIN_LEVEL_CASES, MAX_CONTROLS = 3, 2, 10, 30, 5
 COLLINEAR = 1e-6  # unexplained share of a control (or pair column) below this counts as collinear
+PARTIAL_CASES_PER_COEFFICIENT = 10  # A3 floor, proposed (HO-FTH-20261202-FR04 item 4): see partial_minimum
+
+
+def partial_minimum(controls):
+    """Complete cases A3 needs: 10 per fitted coefficient (intercept and each control), at least A2's 30.
+
+    Lane proposal for Zach (2026-12-02 item 4: "a little tighter" than controls + 3, number not given).
+    Ten cases per coefficient is the usual rule of thumb for a stable least-squares fit; the 30 floor
+    matches A2's per-level minimum and L1's, so no adjusted value rests on fewer cases than a within-level one.
+    """
+    return max(MIN_LEVEL_CASES, PARTIAL_CASES_PER_COEFFICIENT * (len(controls) + 1))
 CONDITIONAL_ESTIMAND = ("the pair's measure computed separately within each level of the conditioning column "
                         "(complete cases of the pair and that column), shown beside the all-levels value")
 PARTIAL_ESTIMAND = ("partial correlation: Pearson r of the residuals of both columns after a least-squares linear fit "
@@ -129,8 +140,9 @@ def partial(rows, columns, index, pair, controls):
         return {**base, "status": "skipped", "reason": "not numeric: " + ", ".join(f"{n} ({kinds[n]})" for n in off)}
     cases = _complete(rows, index, columns, names)
     base.update(n=len(cases), excluded_rows=len(rows) - len(cases))
-    if len(cases) < len(controls) + 3:
-        return {**base, "status": "skipped", "reason": f"fewer than {len(controls) + 3} complete cases"}
+    needed = partial_minimum(controls)
+    if len(cases) < needed:
+        return {**base, "status": "skipped", "reason": f"fewer than {needed} complete cases"}
     cols = [_centered([c[i] for c in cases]) for i in range(len(names))]
     basis = []
     for name, col in zip(controls, cols[2:]):
@@ -168,6 +180,8 @@ def adjusted(rows, columns, block, selected, target):
         out["partial"] = [partial(rows, columns, index, p, block["controls"]) for p in pairs]
     out["bounds"] = {"condition_on": MAX_CONDITION, "levels": [MIN_LEVELS, MAX_LEVELS],
                      "min_level_cases": MIN_LEVEL_CASES, "controls": MAX_CONTROLS}
+    if "controls" in block:
+        out["bounds"]["min_partial_cases"] = partial_minimum(block["controls"])
     out["uncertainty"] = UNCERTAINTY
     return out
 
