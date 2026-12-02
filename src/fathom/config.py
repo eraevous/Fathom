@@ -101,7 +101,7 @@ def validate_config(raw: dict | None = None, columns: list[str] | None = None) -
         text(item.get("value"), "time_series.value", nullable=True)
         text(item.get("by"), "time_series.by", nullable=True)
         grains = item.get("granularities", ["auto"])
-        if not isinstance(grains, list) or not grains or any(g not in {"auto", "hour", "day", "week", "month", "year"} for g in grains):
+        if not isinstance(grains, list) or not grains or any(not isinstance(g, str) or g not in {"auto", "hour", "day", "week", "month", "year"} for g in grains):
             raise ValueError("time_series.granularities must be a nonempty list of auto, hour, day, week, month, year")
         for key, low, high in (("max_lag", 1, 400), ("top_n", 1, 20)):
             if item.get(key) is not None and (type(item[key]) is not int or not low <= item[key] <= high):

@@ -211,6 +211,9 @@ def test_decoys_stay_silent(make_profile):
     {"time_series": [{"time": "when", "value": "when"}]},
     {"time_series": [{"time": "when", "max_lag": 0}]},
     {"time_series": [{"time": "when", "colour": "x"}]},
+    # Unhashable entries used to escape as TypeError (traceback, dropped serve connection).
+    {"time_series": [{"time": "when", "granularities": [{"day": 1}]}]},
+    {"time_series": [{"time": "when", "granularities": [["day"]]}]},
 ])
 def test_invalid_declarations_are_refused(bad):
     with pytest.raises(ValueError):
