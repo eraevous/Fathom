@@ -22,8 +22,9 @@ def partial_minimum(controls):
     """Complete cases A3 needs: 10 per fitted coefficient (intercept and each control), at least A2's 30.
 
     Lane proposal for Zach (2026-12-02 item 4: "a little tighter" than controls + 3, number not given).
-    Ten cases per coefficient is the usual rule of thumb for a stable least-squares fit; the 30 floor
-    matches A2's per-level minimum and L1's, so no adjusted value rests on fewer cases than a within-level one.
+    A provisional guardrail, not a guarantee of stability or precision: ten cases per fitted coefficient is a
+    common heuristic, and the 30 floor is a consistency choice (A2's per-level minimum and L1's), so no adjusted
+    value rests on fewer cases than a within-level one. Kate (API, 2026-12-02) asked for this qualification.
     """
     return max(MIN_LEVEL_CASES, PARTIAL_CASES_PER_COEFFICIENT * (len(controls) + 1))
 CONDITIONAL_ESTIMAND = ("the pair's measure computed separately within each level of the conditioning column "
