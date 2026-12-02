@@ -171,7 +171,7 @@ def test_a3_minimum_is_ten_cases_per_coefficient_with_a_floor_of_30(tmp_path):
 
     def run(n, controls):
         rows = [[f"{rnd.gauss(0, 1):.4f}" for _ in range(2 + len(controls))] for _ in range(n)]
-        doc = profile(write(tmp_path, ["x", "y", *controls], rows, name=f"m{n}_{"-".join(controls)}.csv"),
+        doc = profile(write(tmp_path, ["x", "y", *controls], rows, name=f"m{n}_{'-'.join(controls)}.csv"),
                       {"target": "y", "pair_budget": 10, "relationships": {"controls": controls}}).document
         return doc["relationships"]
 
