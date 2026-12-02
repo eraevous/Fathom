@@ -14,6 +14,7 @@ Every check reads the table alone; nothing here estimates a model (R3). Nothing 
 """
 
 import math
+import re
 import statistics
 from collections import Counter, defaultdict
 
@@ -409,13 +410,54 @@ def w3(rows, index, split, entity):
     return ("signal" if crossing else "no_signal"), detail
 
 
-def moment(value):
-    """A datetime from strict ISO text, or from a date spelling with a single reading; otherwise None."""
+DATE_SHAPES = (("ISO", re.compile(r"\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?")),
+               ("day/month/year or month/day/year", re.compile(r"(\d{1,2})[/-](\d{1,2})[/-](?:\d{2}|\d{4})")),
+               ("month name", re.compile(r"[A-Za-z]+[\s-]+\d{1,2}[,\s-]+(?:\d{2}|\d{4})")))
+
+
+def date_order(values):
+    """FR04 item 7 (Zach 2026-12-02): read day/month order from the whole column, and flag a column that changes format.
+
+    A value above 12 in the first position settles day-first (DMY), in the second month-first (MDY). Returns
+    (order or None, basis, problems); problems name a mix of date spellings, or both positions above 12.
+    """
+    shapes, first, second = Counter(), 0, 0
+    for v in values:
+        if v is None:
+            continue
+        text = v.strip()
+        for name, pattern in DATE_SHAPES:
+            if (m := pattern.fullmatch(text)):
+                shapes[name] += 1
+                if m.groups():
+                    first += int(m[1]) > 12
+                    second += int(m[2]) > 12
+                break
+    problems = []
+    if len(shapes) > 1:
+        problems.append("the column mixes date spellings (" + ", ".join(f"{k} {n}" for k, n in sorted(shapes.items())) + ")")
+    if first and second:
+        problems.append(f"day and month order disagree ({first} values above 12 in the first position, {second} in the second)")
+    if first and second:  # neither order can be trusted, so no numeric day/month value is read
+        return "NONE", "not read: day and month order disagree", problems
+    if problems or not (first or second):
+        return None, ("not settled: no value above 12 in either position" if not (first or second) else
+                      f"{'day' if first else 'month'}-first values seen, but the column mixes spellings"), problems
+    order = "DMY" if first else "MDY"
+    return order, f"{'day' if first else 'month'}-first, from {first or second} values above 12 in the {'first' if first else 'second'} position", []
+
+
+def moment(value, order=None):
+    """A datetime from strict ISO text, or from a date spelling with a single reading (or the column's order); else None."""
     from datetime import datetime
     parsed = parse_datetime(value)
     if parsed:
         return parsed[0]
     found = parse_date(value)
+    if found and found["format"] in ("MDY", "DMY") and order == "NONE":
+        return None
+    if found and found["alternatives"] and order:
+        found = parse_date(value, hint=order)
     if found and not found["alternatives"]:
         return datetime.fromisoformat(found["date"])
     return None
@@ -426,18 +468,20 @@ def w4(rows, index, split, time):
     if (short := empty_side(side, outside)):
         return "insufficient_data", short
     ti = index[time]
+    order, order_basis, problems = date_order(r[ti] for r in rows)
+    reading = {"date_order": order, "date_order_basis": order_basis, "time_column_invalid": problems}
     stamps, unparsed = {}, 0
     for name in ("train", "evaluation"):
         stamps[name] = []
         for i in side[name]:
-            at = moment(rows[i][ti]) if rows[i][ti] is not None else None
+            at = moment(rows[i][ti], order) if rows[i][ti] is not None else None
             if at is None:
                 unparsed += 1
             else:
                 stamps[name].append(at)
     if not stamps["train"] or not stamps["evaluation"]:
         return "insufficient_data", {"dated_rows_on_smaller_side": min(len(stamps["train"]), len(stamps["evaluation"])),
-                                     "minimum": 1, "undated_rows": unparsed}
+                                     "minimum": 1, "undated_rows": unparsed, **reading}
     latest_train, earliest_eval = max(stamps["train"]), min(stamps["evaluation"])
     early = sum(t < latest_train for t in stamps["evaluation"])
     detail = {"checked": f"{len(stamps['train'])} dated train rows and {len(stamps['evaluation'])} dated evaluation rows",
@@ -445,7 +489,7 @@ def w4(rows, index, split, time):
               "share_of_evaluation": round(early / len(stamps["evaluation"]), 4),
               "latest_train": latest_train.isoformat(), "earliest_evaluation": earliest_eval.isoformat(),
               "overlap_window": [earliest_eval.isoformat(), latest_train.isoformat()] if early else None,
-              "undated_rows": unparsed}
+              "undated_rows": unparsed, **reading}
     return ("signal" if early else "no_signal"), detail
 
 
@@ -866,16 +910,24 @@ def run(rows, columns, cfg, block):
             "uncertainty": UNCERTAINTY + (TYPE_NOTE if inferred else "")}
 
 
+def time_note(r):
+    """FR04 item 7: W4 names an invalid time column wherever it is shown."""
+    if not r.get("time_column_invalid"):
+        return ""
+    return (" The time column is invalid for W4: " + "; ".join(r["time_column_invalid"])
+            + ". W4 read only values with one reading; check the column's format before relying on this result.")
+
+
 def describe(r):
     """One line per result; the five statuses never share wording."""
     status = r["status"]
     if status == "no_signal":
-        return f"{r['id']} {r['title']}: checked, not found ({r['checked']}{figures(r)})."
+        return f"{r['id']} {r['title']}: checked, not found ({r['checked']}{figures(r)})." + time_note(r)
     if status == "not_applicable":
         return f"{r['id']} {r['title']}: not applicable, {r['reason']}."
     if status == "insufficient_data":
         count = next((f"{k.replace('_', ' ')} {v}" for k, v in r.items() if k not in ("id", "title", "status", "minimum")), "")
-        return f"{r['id']} {r['title']}: too little data to compute ({count}; minimum {r['minimum']})."
+        return f"{r['id']} {r['title']}: too little data to compute ({count}; minimum {r['minimum']})." + time_note(r)
     if status == "failed":
         return f"{r['id']} {r['title']}: computation failed ({r['error']}); the other checks still ran."
     return signal_message(r)
@@ -916,7 +968,8 @@ def signal_message(r):
                 + f"; rows per entity min {p['min']}, median {p['median']}, max {p['max']}.")
     if r["id"] == "W4":
         return (f"W4: {r['evaluation_rows_before_latest_train']} evaluation rows ({r['share_of_evaluation']} of dated evaluation rows) "
-                f"are dated before the latest train row; overlap window {r['overlap_window'][0]} to {r['overlap_window'][1]}.")
+                f"are dated before the latest train row; overlap window {r['overlap_window'][0]} to {r['overlap_window'][1]}."
+                + time_note(r))
     if r["id"] == "T2":
         parts = ([f"missing from evaluation: {', '.join(r['missing_from_evaluation'][:EXAMPLES])}"] if r["missing_from_evaluation"] else []) + \
                 ([f"missing from train: {', '.join(r['missing_from_train'][:EXAMPLES])}"] if r["missing_from_train"] else [])

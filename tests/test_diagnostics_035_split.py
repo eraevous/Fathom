@@ -158,3 +158,24 @@ def test_e4_lists_identifier_columns_as_not_evaluated(tmp_path):
     e4 = results(profile(data, c).document)["E4"]
     assert "order_id" in e4["not_evaluated"] and "order_id" not in {h["feature"] for h in e4["features"]}
     assert e4["status"] == "no_signal"
+
+
+def test_w4_reads_day_month_order_from_the_whole_column(tmp_path):
+    """HO-FTH-20261202-FR04 item 7: one value above 12 settles the order; mixed spellings or orders are called invalid."""
+    def run(dates, name):
+        rows = [[f"{i}", d, "test" if i >= 30 else "train", "yes" if i % 2 else "no"] for i, d in enumerate(dates)]
+        return results(profile(write(tmp_path, ["x", "when", "fold", "label"], rows, name), cfg(time="when")).document)["W4"]
+    # Train in January (01/MM read day-first), evaluation in March; 13/01/2026 settles day-first.
+    dates = ["13/01/2026"] + [f"{1 + i % 12:02d}/01/2026" for i in range(29)] + [f"{1 + i % 12:02d}/03/2026" for i in range(10)]
+    w4 = run(dates, "dmy.csv")
+    assert w4["date_order"] == "DMY" and w4["undated_rows"] == 0 and w4["time_column_invalid"] == []
+    assert w4["status"] == "no_signal" and w4["latest_train"].startswith("2026-01")
+    # Decoy: no value above 12 anywhere; ambiguous values stay undated (the #81 reading).
+    w4 = run([f"{1 + i % 12:02d}/01/2026" for i in range(40)], "amb.csv")
+    assert w4["date_order"] is None and w4["undated_rows"] > 0 and w4["time_column_invalid"] == []
+    # Both positions above 12: invalid, and no slash date is read.
+    w4 = run(["13/01/2026", "01/13/2026"] + ["2026-01-05"] * 28 + ["2026-03-05"] * 10, "bad.csv")
+    assert w4["date_order"] == "NONE" and any("disagree" in p for p in w4["time_column_invalid"])
+    assert any("mixes date spellings" in p for p in w4["time_column_invalid"])
+    assert w4["status"] == "no_signal" and w4["undated_rows"] == 2
+    assert "The time column is invalid for W4" in dx.describe({**w4, "id": "W4", "title": "t"})
