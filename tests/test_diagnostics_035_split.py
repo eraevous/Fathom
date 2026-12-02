@@ -172,3 +172,20 @@ def test_outside_split_rows_are_labelled_where_the_reader_sees_them(tmp_path):
     clean = [r for r in rows if r[2] in ("train", "test")]
     doc = profile(write(tmp_path, ["x", "colour", "fold", "label"], clean, "clean.csv"), cfg()).document
     assert not any("outside split" in f["message"] for f in doc["findings"])
+
+
+def test_outside_split_is_named_on_skipped_split_checks(tmp_path):
+    """Codex on #89: W3, W4, T2, T4 and E4 early insufficient-data results keep the outside-split count."""
+    rows = [["1", "", "", "train", "yes"], ["2", "", "", "test", "yes"], ["3", "", "", "holdout", "yes"]]
+    data = write(tmp_path, ["x", "who", "when", "fold", "label"], rows)
+    r = results(profile(data, cfg(entity="who", time="when")).document)
+    for check in ("W3", "W4", "T2"):
+        assert r[check]["status"] == "insufficient_data" and r[check]["outside_split"] == 1, check
+        assert "1 row is outside split" in dx.describe(r[check]), check
+    # T4 (regression, no numeric targets) and E4 (tree, only an all-missing feature).
+    rows = [["", "train", "n/a"], ["", "test", "n/a"], ["", "holdout", "n/a"]]
+    data = write(tmp_path, ["f", "fold", "y"], rows, "reg.csv")
+    r = results(profile(data, {"target": "y", "columns": {"f": {"type": "numeric"}},
+                               "diagnostics": {"task": "regression", "split": SPLIT, "families": ["tree"]}}).document)
+    for check in ("T4", "E4"):
+        assert r[check]["status"] == "insufficient_data" and r[check]["outside_split"] == 1, (check, r[check])
