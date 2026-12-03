@@ -193,3 +193,4 @@ def test_outside_split_is_named_on_skipped_split_checks(tmp_path):
                                "diagnostics": {"task": "regression", "split": SPLIT, "families": ["tree"]}}).document)
     for check in ("T4", "E4"):
         assert r[check]["status"] == "insufficient_data" and r[check]["outside_split"] == 1, (check, r[check])
+        assert "1 row is outside split" in dx.describe(r[check]), check  # API Kate (2195bbdcea71): reader-visible wording on T4/E4 too
