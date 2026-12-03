@@ -169,6 +169,9 @@ def test_numeric_conditioning_is_not_yet_binned_and_a_binned_code_counts_as_cate
     cond = next(c for c in doc["relationships"]["conditional"] if c["left"] == "x")
     assert cond["status"] == "skipped" and "numeric binning is not available yet" in cond["reason"]
     assert "never" not in cond["reason"]
+    shown = next(f["message"] for f in doc["findings"]
+                 if f.get("rule") == "conditional_association" and "x and y" in f["message"])  # what the reader sees
+    assert "numeric binning is not available yet" in shown and "never" not in shown
     doc = profile(data, {"target": "y", "columns": {"zbin": {"type": "categorical"}},
                          "relationships": {"condition_on": ["zbin"]}}).document  # decoy: a binned code declared categorical
     cond = next(c for c in doc["relationships"]["conditional"] if c["left"] == "x")
