@@ -190,3 +190,12 @@ def test_a3_minimum_is_ten_cases_per_coefficient_with_a_floor_of_30(tmp_path):
         assert next(p for p in below["partial"] if p["left"] == "x")["reason"] == f"fewer than {need} complete cases", k
         assert next(p for p in at["partial"] if p["left"] == "x")["status"] == "computed", k
         assert below["bounds"]["min_partial_cases"] == at["bounds"]["min_partial_cases"] == need, k
+    # API Kate on #87: the floor counts complete cases, not rows. 35 rows with 6 missing x leave 29: skipped;
+    # 36 rows with the same 6 missing leave 30: computed.
+    for total, status in ((35, "skipped"), (36, "computed")):
+        rows = [["" if i < 6 else f"{rnd.gauss(0, 1):.4f}", f"{rnd.gauss(0, 1):.4f}", f"{rnd.gauss(0, 1):.4f}"]
+                for i in range(total)]
+        doc = profile(write(tmp_path, ["x", "y", "c1"], rows, name=f"gap{total}.csv"),
+                      {"target": "y", "relationships": {"controls": ["c1"]}}).document
+        part = next(p for p in doc["relationships"]["partial"] if p["left"] == "x")
+        assert part["status"] == status and part["n"] == total - 6 and part["excluded_rows"] == 6, total
