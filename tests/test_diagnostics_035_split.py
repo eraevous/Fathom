@@ -169,6 +169,10 @@ def test_outside_split_rows_are_labelled_where_the_reader_sees_them(tmp_path):
     assert "2 rows are outside split" in w2["message"]
     status = next(f for f in doc["findings"] if f["id"] == "diagnostics-checks")["message"]
     assert "2 rows are outside split" in status  # T2 checked, not found, still names them
+    t2 = results(doc)["T2"]  # API Kate on #89: pin the status text to T2 itself, not just the aggregate
+    assert t2["status"] == "no_signal" and t2["outside_split"] == 2
+    t2_line = dx.describe(t2)
+    assert t2_line.startswith("T2 ") and "2 rows are outside split" in t2_line and t2_line in status
     clean = [r for r in rows if r[2] in ("train", "test")]
     doc = profile(write(tmp_path, ["x", "colour", "fold", "label"], clean, "clean.csv"), cfg()).document
     assert not any("outside split" in f["message"] for f in doc["findings"])
