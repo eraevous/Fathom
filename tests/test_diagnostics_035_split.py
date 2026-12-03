@@ -172,7 +172,8 @@ def test_w4_reads_day_month_order_from_the_whole_column(tmp_path):
     assert w4["status"] == "no_signal" and w4["latest_train"].startswith("2026-01")
     # Decoy: no value above 12 anywhere; ambiguous values stay undated (the #81 reading).
     w4 = run([f"{1 + i % 12:02d}/01/2026" for i in range(40)], "amb.csv")
-    assert w4["date_order"] is None and w4["undated_rows"] > 0 and w4["time_column_invalid"] == []
+    # 01/01/2026 reads the same either way (4 rows), so the other 36 stay undated.
+    assert w4["date_order"] is None and w4["undated_rows"] == 36 and w4["time_column_invalid"] == []
     # Both positions above 12: invalid, and no slash date is read.
     w4 = run(["13/01/2026", "01/13/2026"] + ["2026-01-05"] * 28 + ["2026-03-05"] * 10, "bad.csv")
     assert w4["date_order"] == "NONE" and any("disagree" in p for p in w4["time_column_invalid"])
