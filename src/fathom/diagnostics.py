@@ -410,16 +410,20 @@ def w3(rows, index, split, entity):
     return ("signal" if crossing else "no_signal"), detail
 
 
-DATE_SHAPES = (("ISO", re.compile(r"\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?")),
-               ("day/month/year or month/day/year", re.compile(r"(\d{1,2})[/-](\d{1,2})[/-](?:\d{2}|\d{4})")),
+DATE_SHAPES = (("ISO date", re.compile(r"\d{4}-\d{2}-\d{2}")),
+               ("ISO date-time", re.compile(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?")),
+               ("numeric with slashes", re.compile(r"(\d{1,2})/(\d{1,2})/(?:\d{2}|\d{4})")),
+               ("numeric with hyphens", re.compile(r"(\d{1,2})-(\d{1,2})-(?:\d{2}|\d{4})")),
                ("month name", re.compile(r"[A-Za-z]+[\s-]+\d{1,2}[,\s-]+(?:\d{2}|\d{4})")))
 
 
 def date_order(values):
     """FR04 item 7 (Zach 2026-12-02): read day/month order from the whole column, and flag a column that changes format.
 
-    A value above 12 in the first position settles day-first (DMY), in the second month-first (MDY). Returns
-    (order or None, basis, problems); problems name a mix of date spellings, or both positions above 12.
+    A value above 12 in the first position settles day-first (DMY), in the second month-first (MDY); it counts only
+    if it is a real calendar date read that way (``32/01/2026`` settles nothing). Each spelling in DATE_SHAPES is its
+    own format: slashes and hyphens differ, and so do an ISO date and an ISO date-time. Returns
+    (order or None, basis, problems); problems name a mix of spellings, or both positions above 12.
     """
     shapes, first, second = Counter(), 0, 0
     for v in values:
@@ -430,17 +434,18 @@ def date_order(values):
             if (m := pattern.fullmatch(text)):
                 shapes[name] += 1
                 if m.groups():
-                    first += int(m[1]) > 12
-                    second += int(m[2]) > 12
+                    first += int(m[1]) > 12 and parse_date(text, hint="DMY") is not None
+                    second += int(m[2]) > 12 and parse_date(text, hint="MDY") is not None
                 break
     problems = []
     if len(shapes) > 1:
         problems.append("the column mixes date spellings (" + ", ".join(f"{k} {n}" for k, n in sorted(shapes.items())) + ")")
     if first and second:
         problems.append(f"day and month order disagree ({first} values above 12 in the first position, {second} in the second)")
-    if first and second:  # neither order can be trusted, so no numeric day/month value is read
+        # Neither order can be trusted, so no numeric day/month value is read.
         return "NONE", "not read: day and month order disagree", problems
     if problems or not (first or second):
+        # A mixed column keeps the conservative #81 reading: only values with one reading are used.
         return None, ("not settled: no value above 12 in either position" if not (first or second) else
                       f"{'day' if first else 'month'}-first values seen, but the column mixes spellings"), problems
     order = "DMY" if first else "MDY"
@@ -914,7 +919,7 @@ def time_note(r):
     """FR04 item 7: W4 names an invalid time column wherever it is shown."""
     if not r.get("time_column_invalid"):
         return ""
-    return (" The time column is invalid for W4: " + "; ".join(r["time_column_invalid"])
+    return (" Partial check on an invalid time column: " + "; ".join(r["time_column_invalid"])
             + ". W4 read only values with one reading; check the column's format before relying on this result.")
 
 
@@ -922,7 +927,8 @@ def describe(r):
     """One line per result; the five statuses never share wording."""
     status = r["status"]
     if status == "no_signal":
-        return f"{r['id']} {r['title']}: checked, not found ({r['checked']}{figures(r)})." + time_note(r)
+        checked = "partial check on an invalid time column, not found" if r.get("time_column_invalid") else "checked, not found"
+        return f"{r['id']} {r['title']}: {checked} ({r['checked']}{figures(r)})." + time_note(r)
     if status == "not_applicable":
         return f"{r['id']} {r['title']}: not applicable, {r['reason']}."
     if status == "insufficient_data":

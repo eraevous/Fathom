@@ -178,4 +178,43 @@ def test_w4_reads_day_month_order_from_the_whole_column(tmp_path):
     assert w4["date_order"] == "NONE" and any("disagree" in p for p in w4["time_column_invalid"])
     assert any("mixes date spellings" in p for p in w4["time_column_invalid"])
     assert w4["status"] == "no_signal" and w4["undated_rows"] == 2
-    assert "The time column is invalid for W4" in dx.describe({**w4, "id": "W4", "title": "t"})
+    line = dx.describe({**w4, "id": "W4", "title": "t"})
+    assert "partial check on an invalid time column, not found" in line and "Partial check on an invalid time column:" in line
+
+
+def test_w4_column_order_reading_covers_mdy_anchors_mixes_and_every_status(tmp_path):
+    """FR04 item 7, API Kate's R7 gaps on #91: symmetric MDY, a calendar-invalid anchor, mixed spellings only,
+    and the invalid-column wording on signal and insufficient_data as well as no_signal."""
+    def run(dates, name):
+        rows = [[f"{i}", d, "test" if i >= 30 else "train", "yes" if i % 2 else "no"] for i, d in enumerate(dates)]
+        return results(profile(write(tmp_path, ["x", "when", "fold", "label"], rows, name), cfg(time="when")).document)["W4"]
+    # MDY: 01/13/2026 settles month-first; train in January, evaluation in March.
+    dates = ["01/13/2026"] + [f"01/{1 + i % 12:02d}/2026" for i in range(29)] + [f"03/{1 + i % 12:02d}/2026" for i in range(10)]
+    w4 = run(dates, "mdy.csv")
+    assert w4["date_order"] == "MDY" and w4["undated_rows"] == 0 and w4["time_column_invalid"] == []
+    assert w4["latest_train"].startswith("2026-01") and w4["earliest_evaluation"].startswith("2026-03")
+    # 32/01/2026 is no calendar date, so it settles nothing: the column stays unsettled and is not called invalid.
+    dates = ["32/01/2026"] + [f"{1 + i % 12:02d}/01/2026" for i in range(39)]
+    w4 = run(dates, "bad_anchor.csv")
+    assert w4["date_order"] is None and w4["time_column_invalid"] == []
+    # Mixed spellings only, the numeric ones consistently day-first: invalid, and the conservative reading holds.
+    # ISO values and 13/01/2026 (one reading) are read; 05/01/2026 (two readings) stays undated.
+    dates = ["13/01/2026"] + ["05/01/2026"] * 4 + ["2026-01-05"] * 25 + ["2026-03-05"] * 10
+    w4 = run(dates, "mixed.csv")
+    assert w4["date_order"] is None and w4["undated_rows"] == 4
+    assert w4["time_column_invalid"] == ["the column mixes date spellings (ISO date 35, numeric with slashes 5)"]
+    # Slashes and hyphens are different spellings.
+    dates = ["13/01/2026"] + [f"{1 + i % 12:02d}-01-2026" for i in range(29)] + ["15/03/2026"] * 10
+    w4 = run(dates, "seps.csv")
+    assert any("numeric with hyphens 29" in p and "numeric with slashes 11" in p for p in w4["time_column_invalid"])
+    # Signal: evaluation rows dated before the latest train row, on an invalid column.
+    dates = ["2026-03-05 10:00"] + ["2026-01-05"] * 29 + ["2026-02-05"] * 10
+    w4 = run(dates, "signal.csv")
+    assert w4["status"] == "signal" and w4["time_column_invalid"]
+    line = dx.describe({**w4, "id": "W4", "title": "t"})
+    assert "Partial check on an invalid time column: the column mixes date spellings (ISO date 39, ISO date-time 1)" in line
+    # insufficient_data: no evaluation value can be read, and the column is invalid.
+    dates = ["13/01/2026", "01/13/2026"] + ["2026-01-05"] * 28 + ["05/01/2026"] * 10
+    w4 = run(dates, "short.csv")
+    assert w4["status"] == "insufficient_data" and w4["date_order"] == "NONE"
+    assert "Partial check on an invalid time column" in dx.describe({**w4, "id": "W4", "title": "t"})
