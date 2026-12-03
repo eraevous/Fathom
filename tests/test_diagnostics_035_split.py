@@ -214,6 +214,7 @@ def test_w4_column_order_reading_covers_mdy_anchors_mixes_and_every_status(tmp_p
     assert w4["status"] == "signal" and w4["time_column_invalid"]
     line = dx.describe({**w4, "id": "W4", "title": "t"})
     assert "Partial check on an invalid time column: the column mixes date spellings (ISO date 39, ISO date-time 1)" in line
+    assert "W4 read only values with one reading" in line  # the restricted reading is stated, not only the warning
     # insufficient_data: no evaluation value can be read, and the column is invalid.
     dates = ["13/01/2026", "01/13/2026"] + ["2026-01-05"] * 28 + ["05/01/2026"] * 10
     w4 = run(dates, "short.csv")
