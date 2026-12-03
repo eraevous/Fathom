@@ -18,6 +18,7 @@ import statistics
 from collections import Counter, defaultdict
 
 from .identifiers import is_identifier
+from .ordering import natural_key
 from .parsing import finite_number, parse_date, parse_datetime
 from .target import CATEGORY, NUMERIC, cell
 from .type_pairs import spearman
@@ -310,8 +311,8 @@ def t1(rows, index, columns, target):
     present = sum(counts.values())
     if len(counts) < 2:
         return "insufficient_data", {"classes": len(counts), "minimum": 2, "rows_with_target": present}
-    ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
-    small = sorted(k for k, n in counts.items() if n < MIN_SUPPORT)
+    ordered = sorted(counts.items(), key=lambda kv: (-kv[1], natural_key(kv[0])))
+    small = sorted((k for k, n in counts.items() if n < MIN_SUPPORT), key=natural_key)
     detail = {"checked": f"{len(counts)} classes over {present} rows with a target",
               "classes": [{"class": k, "rows": n, "share": round(n / present, 4)} for k, n in ordered[:CLASS_LIST]],
               "classes_total": len(counts), "missing_target": sum(r[ti] is None for r in rows),
@@ -463,12 +464,12 @@ def t2(rows, index, columns, target, split):
         return "insufficient_data", {"classes": len(tables["train"] | tables["evaluation"]), "minimum": 2}
     def table(counts):
         n = sum(counts.values())
-        ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        ordered = sorted(counts.items(), key=lambda kv: (-kv[1], natural_key(kv[0])))
         return {"rows_with_target": n,
                 "classes": [{"class": k, "rows": c, "share": round(c / n, 4)} for k, c in ordered[:CLASS_LIST]],
-                "classes_total": len(counts), "smallest": min(counts.values()) if counts else 0, "under_minimum": sorted(k for k, c in counts.items() if c < MIN_SUPPORT)}
-    only_train = sorted(set(tables["train"]) - set(tables["evaluation"]))
-    only_eval = sorted(set(tables["evaluation"]) - set(tables["train"]))
+                "classes_total": len(counts), "smallest": min(counts.values()) if counts else 0, "under_minimum": sorted((k for k, c in counts.items() if c < MIN_SUPPORT), key=natural_key)}
+    only_train = sorted(set(tables["train"]) - set(tables["evaluation"]), key=natural_key)
+    only_eval = sorted(set(tables["evaluation"]) - set(tables["train"]), key=natural_key)
     detail = {"checked": f"{len(tables['train'] | tables['evaluation'])} classes across both sides", **split_counts(side, outside),
               "train": table(tables["train"]), "evaluation": table(tables["evaluation"]),
               "missing_from_evaluation": only_train, "missing_from_train": only_eval}

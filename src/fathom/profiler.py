@@ -10,7 +10,8 @@ from .config import validate_config
 from .models import GuideDataFrame, ProfilingResult
 from .quality import quality_profile
 from .parsing import finite_number, parse_temporal, reaches, temporal_failure, temporal_failure_message
-from .univariate import enrich_columns, identity_and_samples, missingness_patterns, stored
+from .univariate import enrich_columns, identity_and_samples, inferred_role, missingness_patterns, stored
+from .ordering import level_key
 
 SCHEMA_VERSION = 2
 from .special import infer_special, enrich_special
@@ -125,11 +126,13 @@ def profile(data: GuideDataFrame, config: dict | None = None) -> ProfilingResult
         meta = cfg["columns"].get(name, {})
         reading = infer(values,name,meta)
         typ = meta.get("type", reading["type"])
+        # FR04 item 3: count ties among text levels break in natural order; numbers, dates and identifiers keep text order.
+        order = level_key(typ in {"numeric", "latitude", "longitude", "temporal"} or inferred_role(name, meta, cfg) == "identifier")
         stats = summarize(values, typ, meta)
         col = {"name": name, "observed_type": "CSV text" if values else "empty",
                "count": nrows, "missing": nrows - len(values), "distinct": len(counts),
                "examples": list(dict.fromkeys(values))[:3],
-               "frequencies": [{"value": v, "count": c} for v, c in sorted(counts.items(), key=lambda pair: (-pair[1], pair[0]))[:10]],
+               "frequencies": [{"value": v, "count": c} for v, c in sorted(counts.items(), key=lambda pair: (-pair[1], order(pair[0])))[:10]],
                "inference": reading, "override": {"type": typ, "generator": "human"} if "type" in meta else None,
                "effective_type": typ, "exclude_from_target":meta.get("exclude_from_target",False), "meaning": {"value": meta["meaning"], "generator": "human"} if "meaning" in meta else None,
                "statistics": stats}
