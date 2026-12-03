@@ -176,6 +176,12 @@ def test_every_partial_result_states_its_unpaired_rows(tmp_path):
     assert f"{cond['excluded_rows']} rows dropped as unpaired (outside the {cond['n']} complete cases)" in by_rule["conditional_association"]
     assert f"{cond['condition_missing']} of the complete cases have no g level" in by_rule["conditional_association"]
     assert f"({part['excluded_rows']} rows dropped as unpaired)" in by_rule["partial_correlation"]
+    # API Kate on #88: expected counts worked out from the fixture, not read back from the implementation.
+    # x is blank when i % 10 == 0 (20 rows); z when i % 7 == 0 (29); both when i % 70 == 0 (3); g when i % 13 == 0 (16),
+    # 2 of them (i % 130 == 0) also x-blank.
+    assert "20 rows dropped as unpaired (outside the 180 complete cases)" in by_rule["conditional_association"]
+    assert "14 of the complete cases have no g level" in by_rule["conditional_association"]
+    assert "154 complete cases (46 rows dropped as unpaired)" in by_rule["partial_correlation"]
     # A skipped result that got as far as counting cases still states them.
     few = [[f"{rnd.gauss(0, 1):.4f}", f"{rnd.gauss(0, 1):.4f}", "" if i % 2 else "1"] for i in range(12)]  # constant control: skipped after counting
     doc = profile(write(tmp_path, ["x", "y", "z"], few, "few.csv"), {"target": "y", "relationships": {"controls": ["z"]}}).document
@@ -195,6 +201,8 @@ def test_complete_data_adds_no_unpaired_wording_to_sets(tmp_path):
     rows[0][0] = ""
     doc = profile(write(tmp_path, ["a", "b", "c"], rows, "m.csv"), {"relationships": {"sets": [{"name": "s", "columns": ["a", "b", "c"]}]}}).document
     assert "2 of 3 pairs dropped rows as unpaired" in message(doc["relationships"]["sets"][0])
+    table = tables(doc)[0]  # API Kate on #88: the count cells, not only the header
+    assert {(r[0], r[1]): r[5] for r in table["rows"]} == {("a", "b"): 1, ("a", "c"): 1, ("b", "c"): 0}
 
 
 def test_level_bound_conditional_skip_states_its_unpaired_rows(tmp_path):
