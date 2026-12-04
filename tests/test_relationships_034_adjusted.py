@@ -158,3 +158,59 @@ def test_inferred_types_are_labelled_on_results_and_findings(tmp_path):
     doc = profile(confounded(tmp_path), {**CFG, "columns": declared}).document
     part = next(p for p in doc["relationships"]["partial"] if p["left"] == "x")
     assert part["semantics"] == "human-declared" and part["inferred_columns"] == []
+
+
+def test_every_partial_result_states_its_unpaired_rows(tmp_path):
+    """HO-FTH-20261202-FR04 item 5: results on part of the rows name how many were dropped as unpaired."""
+    rnd = random.Random(5)
+    rows = []
+    for i in range(200):
+        rows.append(["" if i % 10 == 0 else f"{rnd.gauss(0, 1):.4f}", f"{rnd.gauss(0, 1):.4f}",
+                     "" if i % 7 == 0 else f"{rnd.gauss(0, 1):.4f}", "" if i % 13 == 0 else ("a" if i % 2 else "b")])
+    doc = profile(write(tmp_path, ["x", "y", "z", "g"], rows),
+                  {"target": "y", "relationships": {"condition_on": ["g"], "controls": ["z"]}}).document
+    by_rule = {f["rule"]: f["message"] for f in doc["findings"]
+               if f.get("rule") in {"conditional_association", "partial_correlation"} and "x and y" in f["message"]}
+    cond = next(c for c in doc["relationships"]["conditional"] if c["left"] == "x")
+    part = next(p for p in doc["relationships"]["partial"] if p["left"] == "x")
+    assert f"{cond['excluded_rows']} rows dropped as unpaired (outside the {cond['n']} complete cases)" in by_rule["conditional_association"]
+    assert f"{cond['condition_missing']} of the complete cases have no g level" in by_rule["conditional_association"]
+    assert f"({part['excluded_rows']} rows dropped as unpaired)" in by_rule["partial_correlation"]
+    # API Kate on #88: expected counts worked out from the fixture, not read back from the implementation.
+    # x is blank when i % 10 == 0 (20 rows); z when i % 7 == 0 (29); both when i % 70 == 0 (3); g when i % 13 == 0 (16),
+    # 2 of them (i % 130 == 0) also x-blank.
+    assert "20 rows dropped as unpaired (outside the 180 complete cases)" in by_rule["conditional_association"]
+    assert "14 of the complete cases have no g level" in by_rule["conditional_association"]
+    assert "154 complete cases (46 rows dropped as unpaired)" in by_rule["partial_correlation"]
+    # A skipped result that got as far as counting cases still states them.
+    few = [[f"{rnd.gauss(0, 1):.4f}", f"{rnd.gauss(0, 1):.4f}", "" if i % 2 else "1"] for i in range(12)]  # constant control: skipped after counting
+    doc = profile(write(tmp_path, ["x", "y", "z"], few, "few.csv"), {"target": "y", "relationships": {"controls": ["z"]}}).document
+    msg = next(f["message"] for f in doc["findings"] if f.get("rule") == "partial_correlation" and "x and y" in f["message"])
+    assert "not computed" in msg and "6 rows dropped as unpaired (outside the 6 complete cases)" in msg
+
+
+def test_complete_data_adds_no_unpaired_wording_to_sets(tmp_path):
+    """Decoy: a declared set with no missing cells says nothing about unpaired rows."""
+    from fathom.relationships import message, tables
+    rnd = random.Random(3)
+    rows = [[f"{rnd.gauss(0, 1):.4f}" for _ in range(3)] for _ in range(60)]
+    doc = profile(write(tmp_path, ["a", "b", "c"], rows), {"relationships": {"sets": [{"name": "s", "columns": ["a", "b", "c"]}]}}).document
+    item = doc["relationships"]["sets"][0]
+    assert "unpaired" not in message(item)
+    assert tables(doc)[0]["headers"][5] == "Unpaired rows dropped"
+    rows[0][0] = ""
+    doc = profile(write(tmp_path, ["a", "b", "c"], rows, "m.csv"), {"relationships": {"sets": [{"name": "s", "columns": ["a", "b", "c"]}]}}).document
+    assert "2 of 3 pairs dropped rows as unpaired" in message(doc["relationships"]["sets"][0])
+    table = tables(doc)[0]  # API Kate on #88: the count cells, not only the header
+    assert {(r[0], r[1]): r[5] for r in table["rows"]} == {("a", "b"): 1, ("a", "c"): 1, ("b", "c"): 0}
+
+
+def test_level_bound_conditional_skip_states_its_unpaired_rows(tmp_path):
+    """Codex on #88: a conditional skipped for its level count still names the rows dropped as unpaired."""
+    rnd = random.Random(6)
+    rows = [["" if i % 12 == 0 else f"{rnd.gauss(0, 1):.4f}", f"{rnd.gauss(0, 1):.4f}", f"g{i % 12}"] for i in range(120)]
+    doc = profile(write(tmp_path, ["x", "y", "many"], rows), {"target": "y", "relationships": {"condition_on": ["many"]}}).document
+    cond = next(c for c in doc["relationships"]["conditional"] if c["left"] == "x")
+    assert cond["status"] == "skipped" and cond["n"] == 110 and cond["excluded_rows"] == 10
+    msg = next(f["message"] for f in doc["findings"] if f.get("rule") == "conditional_association" and "x and y" in f["message"])
+    assert "10 rows dropped as unpaired (outside the 110 complete cases)" in msg

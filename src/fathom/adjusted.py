@@ -69,7 +69,7 @@ def conditional(rows, columns, index, pair, z):
                if (x := cell(r[index[left]], a)) is not None and (y := cell(r[index[right]], b)) is not None]
     levels = sorted({t[2] for t in triples if t[2] is not None}, key=str)
     if not MIN_LEVELS <= len(levels) <= MAX_LEVELS:
-        return {**base, "status": "skipped", "n": len(cases),
+        return {**base, "status": "skipped", "n": len(cases), "excluded_rows": len(rows) - len(cases),
                 "reason": f"conditioning column has {len(levels)} levels among complete cases; {MIN_LEVELS} to {MAX_LEVELS} needed"}
     marginal, why = measure(a, b, [tuple(c) for c in cases])
     within = []
@@ -188,21 +188,30 @@ def _inferred_note(item):
             "measure was used rest on that inference, and declaring them here does not confirm their types.")
 
 
+def _unpaired(item):
+    """FR04 item 5: how many rows a result left out as unpaired (outside its complete cases)."""
+    if "excluded_rows" not in item:
+        return ""
+    return f" {item['excluded_rows']} rows dropped as unpaired (outside the {item['n']} complete cases)."
+
+
 def conditional_message(item):
     head = f"{item['left']} and {item['right']} within levels of {item['condition_on']} (declared in relationships.condition_on)"
     if item["status"] != "computed":
-        return f"{head}: not computed ({item['reason']})." + _inferred_note(item)
+        return f"{head}: not computed ({item['reason']})." + _unpaired(item) + _inferred_note(item)
     shown = "; ".join(f"{lv['level']}: {_value(lv['measures'])} (n={lv['n']})" if lv["measures"] else
                       f"{lv['level']}: n={lv['n']}, {lv['reason']}" for lv in item["levels"])
-    return (f"{head}: all levels {_value(item['marginal'])} (n={item['n']}); {shown}. "
-            "Descriptive, not causal; other columns are not held fixed." + _inferred_note(item))
+    blank = (f" {item['condition_missing']} of the complete cases have no {item['condition_on']} level and are in no level."
+             if item.get("condition_missing") else "")
+    return (f"{head}: all levels {_value(item['marginal'])} (n={item['n']}); {shown}." + _unpaired(item) + blank
+            + " Descriptive, not causal; other columns are not held fixed." + _inferred_note(item))
 
 
 def partial_message(item):
     head = f"{item['left']} and {item['right']} with {', '.join(item['controls'])} held linear (declared in relationships.controls)"
     if item["status"] != "computed":
-        return f"{head}: not computed ({item['reason']})." + _inferred_note(item)
+        return f"{head}: not computed ({item['reason']})." + _unpaired(item) + _inferred_note(item)
     from .presentation import formatted
     return (f"{head}: partial r {formatted(item['partial_r'])} beside Pearson r {formatted(item['marginal_pearson_r'])} on the same "
-            f"{item['n']} complete cases ({item['excluded_rows']} rows excluded). Descriptive, not causal; "
+            f"{item['n']} complete cases ({item['excluded_rows']} rows dropped as unpaired). Descriptive, not causal; "
             "only linear structure in the declared controls is removed." + _inferred_note(item))
