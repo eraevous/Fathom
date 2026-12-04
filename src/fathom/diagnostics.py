@@ -18,7 +18,7 @@ import statistics
 from collections import Counter, defaultdict
 
 from .identifiers import is_identifier
-from .ordering import level_key
+from .ordering import column_level_key
 from .parsing import finite_number, parse_date, parse_datetime
 from .target import CATEGORY, NUMERIC, cell
 from .type_pairs import spearman
@@ -311,7 +311,7 @@ def t1(rows, index, columns, target):
     present = sum(counts.values())
     if len(counts) < 2:
         return "insufficient_data", {"classes": len(counts), "minimum": 2, "rows_with_target": present}
-    order = level_key(is_identifier(columns[ti]))  # FR04 item 3: identifier-like targets keep text order
+    order = column_level_key(columns[ti])  # FR04 items 2 and 3: declared order first; identifier-like targets keep text order
     ordered = sorted(counts.items(), key=lambda kv: (-kv[1], order(kv[0])))
     small = sorted((k for k, n in counts.items() if n < MIN_SUPPORT), key=order)
     detail = {"checked": f"{len(counts)} classes over {present} rows with a target",
@@ -463,7 +463,7 @@ def t2(rows, index, columns, target, split):
         tables[name] = Counter(v.casefold() if boolean else v for v in values if v is not None)
     if len(tables["train"] | tables["evaluation"]) < 2:
         return "insufficient_data", {"classes": len(tables["train"] | tables["evaluation"]), "minimum": 2}
-    order = level_key(is_identifier(columns[ti]))  # FR04 item 3: identifier-like targets keep text order
+    order = column_level_key(columns[ti])  # FR04 items 2 and 3: declared order first; identifier-like targets keep text order
     def table(counts):
         n = sum(counts.values())
         ordered = sorted(counts.items(), key=lambda kv: (-kv[1], order(kv[0])))

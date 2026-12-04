@@ -12,8 +12,7 @@ import math
 from .relationships import measure
 from .target import CATEGORY, NUMERIC, cell
 from .univariate import coefficient
-from .identifiers import is_identifier
-from .ordering import level_key
+from .ordering import column_level_key
 
 MAX_CONDITION, MIN_LEVELS, MAX_LEVELS, MIN_LEVEL_CASES, MAX_CONTROLS = 3, 2, 10, 30, 5
 COLLINEAR = 1e-6  # unexplained share of a control (or pair column) below this counts as collinear
@@ -69,7 +68,7 @@ def conditional(rows, columns, index, pair, z):
     cases = _complete(rows, index, columns, [left, right])
     triples = [(x, y, cell(r[index[z]], kz)) for r in rows
                if (x := cell(r[index[left]], a)) is not None and (y := cell(r[index[right]], b)) is not None]
-    levels = sorted({t[2] for t in triples if t[2] is not None}, key=level_key(is_identifier(columns[index[z]])))  # FR04 item 3
+    levels = sorted({t[2] for t in triples if t[2] is not None}, key=column_level_key(columns[index[z]]))  # FR04 items 2 and 3
     if not MIN_LEVELS <= len(levels) <= MAX_LEVELS:
         return {**base, "status": "skipped", "n": len(cases),
                 "reason": f"conditioning column has {len(levels)} levels among complete cases; {MIN_LEVELS} to {MAX_LEVELS} needed"}
