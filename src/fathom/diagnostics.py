@@ -398,7 +398,7 @@ def w3(rows, index, split, entity):
             seen[value].add(name)
             counts[value] += 1
     if not counts:
-        return "insufficient_data", {"entities": 0, "minimum": 1, "rows_without_entity": no_entity}
+        return "insufficient_data", {"entities": 0, "minimum": 1, "rows_without_entity": no_entity, **split_counts(side, outside)}
     crossing = sorted(e for e, s in seen.items() if len(s) == 2)
     per = sorted(counts.values())
     detail = {"checked": f"{len(counts)} entities on the declared sides", **split_counts(side, outside),
@@ -437,7 +437,7 @@ def w4(rows, index, split, time):
                 stamps[name].append(at)
     if not stamps["train"] or not stamps["evaluation"]:
         return "insufficient_data", {"dated_rows_on_smaller_side": min(len(stamps["train"]), len(stamps["evaluation"])),
-                                     "minimum": 1, "undated_rows": unparsed}
+                                     "minimum": 1, "undated_rows": unparsed, **split_counts(side, outside)}
     latest_train, earliest_eval = max(stamps["train"]), min(stamps["evaluation"])
     early = sum(t < latest_train for t in stamps["evaluation"])
     detail = {"checked": f"{len(stamps['train'])} dated train rows and {len(stamps['evaluation'])} dated evaluation rows",
@@ -460,7 +460,7 @@ def t2(rows, index, columns, target, split):
         values = [rows[i][ti] for i in side[name]]
         tables[name] = Counter(v.casefold() if boolean else v for v in values if v is not None)
     if len(tables["train"] | tables["evaluation"]) < 2:
-        return "insufficient_data", {"classes": len(tables["train"] | tables["evaluation"]), "minimum": 2}
+        return "insufficient_data", {"classes": len(tables["train"] | tables["evaluation"]), "minimum": 2, **split_counts(side, outside)}
     def table(counts):
         n = sum(counts.values())
         ordered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
@@ -488,7 +488,7 @@ def t4(rows, index, target, split):
     values = {name: [v for v in (finite_number(rows[i][ti]) for i in side[name] if rows[i][ti] is not None) if v is not None]
               for name in ("train", "evaluation")}
     if not values["train"] or not values["evaluation"]:
-        return "insufficient_data", {"numeric_targets_on_smaller_side": min(len(values["train"]), len(values["evaluation"])), "minimum": 1}
+        return "insufficient_data", {"numeric_targets_on_smaller_side": min(len(values["train"]), len(values["evaluation"])), "minimum": 1, **split_counts(side, outside)}
     below, above, lo, hi = outside_range(values["train"], values["evaluation"])
     detail = {"checked": f"{len(values['evaluation'])} evaluation target values against the train range", **split_counts(side, outside),
               "train_min": lo, "train_max": hi, "below_train_min": below, "above_train_max": above,
@@ -524,7 +524,7 @@ def e4(rows, index, columns, features, split):
                 hits.append({"feature": name, "kind": "categorical", "unseen_levels": len(unseen),
                              "evaluation_rows": sum(unseen.values()), "example_levels": sorted(unseen)[:EXAMPLES]})
     if not checked:
-        return "insufficient_data", {"usable_features": 0, "minimum": 1, "not_evaluated": unevaluated}
+        return "insufficient_data", {"usable_features": 0, "minimum": 1, "not_evaluated": unevaluated, **split_counts(side, outside)}
     detail = {"checked": f"{checked} features against the train side" + (f"; {len(unevaluated)} not evaluated" if unevaluated else ""),
               **split_counts(side, outside), "features": hits, "not_evaluated": unevaluated}
     return ("signal" if hits else "no_signal"), detail
@@ -866,16 +866,25 @@ def run(rows, columns, cfg, block):
             "uncertainty": UNCERTAINTY + (TYPE_NOTE if inferred else "")}
 
 
+def outside_note(r):
+    """FR04 item 6: rows on neither declared side are named "outside split" wherever a split check is shown."""
+    n = r.get("outside_split")
+    if not n:
+        return ""
+    return (f" {n} {'row is' if n == 1 else 'rows are'} outside split (the split value is neither a declared train "
+            "nor a declared evaluation value) and left out of this check.")
+
+
 def describe(r):
     """One line per result; the five statuses never share wording."""
     status = r["status"]
     if status == "no_signal":
-        return f"{r['id']} {r['title']}: checked, not found ({r['checked']}{figures(r)})."
+        return f"{r['id']} {r['title']}: checked, not found ({r['checked']}{figures(r)})." + outside_note(r)
     if status == "not_applicable":
         return f"{r['id']} {r['title']}: not applicable, {r['reason']}."
     if status == "insufficient_data":
         count = next((f"{k.replace('_', ' ')} {v}" for k, v in r.items() if k not in ("id", "title", "status", "minimum")), "")
-        return f"{r['id']} {r['title']}: too little data to compute ({count}; minimum {r['minimum']})."
+        return f"{r['id']} {r['title']}: too little data to compute ({count}; minimum {r['minimum']})." + outside_note(r)
     if status == "failed":
         return f"{r['id']} {r['title']}: computation failed ({r['error']}); the other checks still ran."
     return signal_message(r)
@@ -900,6 +909,10 @@ def figures(r):
 
 
 def signal_message(r):
+    return _signal_message(r) + outside_note(r)
+
+
+def _signal_message(r):
     if r["id"] == "W1":
         return (f"W1: {r['groups']} groups of rows ({r['rows']} rows) share every feature value but have different targets; "
                 "example rows (1-based): " + ", ".join(map(str, r["example_rows"])) + ".")
