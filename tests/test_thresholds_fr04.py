@@ -162,3 +162,26 @@ def test_configure_page_names_the_keys_and_says_they_change_which_contrasts_qual
     import inspect, fathom.configure as c
     src = inspect.getsource(c.render_page)
     assert 'changing one changes which contrasts qualify' in src and 'none can suppress' not in src
+
+
+def gates_by(s, kind):
+    """(group, measure) -> (threshold, marked) for gates of one kind."""
+    return {(g['value'], x['measure']): (x.get('threshold'), x.get('marked'))
+            for g in s['groups'] for x in g['gates'] if (x['measure'] == 'mean') == (kind == 'mean')}
+
+
+def test_each_threshold_leaves_the_other_rules_unchanged():
+    # A numeric target with missing cells has both a mean gate and a missing-share gate.
+    rows = ([['A', '0']] * 6 + [['A', '']] * 4 + [['B', '1']] * 8 + [['B', '']] * 2
+            + [['C', '10']] * 9 + [['C', '']] * 1)
+    base = summarize_groups(rows, NUM, 0, 1)
+    mean = summarize_groups(rows, NUM, 0, 1, validate({'target_mean_gap_sd': 0.5}))
+    rate = summarize_groups(rows, NUM, 0, 1, validate({'target_rate_gap': 0.1}))
+    # Changing the mean threshold changes mean gates but not missing-share gates.
+    assert gates_by(mean, 'mean') != gates_by(base, 'mean')
+    assert gates_by(mean, 'rate') == gates_by(base, 'rate')
+    # Changing the rate threshold changes missing-share gates but not mean gates.
+    assert gates_by(rate, 'rate') != gates_by(base, 'rate')
+    assert gates_by(rate, 'mean') == gates_by(base, 'mean')
+    # And for a categorical target, the mean threshold changes nothing at all.
+    assert summarize_groups(RATE_ROWS, CS, 0, 1, validate({'target_mean_gap_sd': 3.0})) == summarize_groups(RATE_ROWS, CS, 0, 1)
