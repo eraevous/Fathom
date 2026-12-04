@@ -7,15 +7,7 @@ import re
 import statistics
 
 from .parsing import finite_number
-
-
-def stored(n):
-    from .univariate import stored as rule
-    return rule(n)
-
-
-def finite(value):
-    return finite_number(value)
+from .univariate import stored
 
 
 def calendar_date(value):
@@ -121,7 +113,7 @@ def quality_profile(rows, columns, cfg, emit):
     n, p = len(rows), len(columns)
     vectors = {c["name"]: [r[i] for r in rows] for i, c in enumerate(columns)}
     # Spec 033 slice 2: each numeric column is parsed once here and read by every check below.
-    parsed = {c["name"]: [finite(v) for v in vectors[c["name"]]] for c in columns if c["effective_type"] == "numeric"}
+    parsed = {c["name"]: [finite_number(v) for v in vectors[c["name"]]] for c in columns if c["effective_type"] == "numeric"}
     by_name = {c["name"]: c for c in columns}
     constants, dominant, blocked, groups, missing_candidates = [], [], {}, {}, []
     skew_gates = {}
