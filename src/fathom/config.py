@@ -63,7 +63,7 @@ def validate_config(raw: dict | None = None, columns: list[str] | None = None) -
     metadata = mapping(cfg.get("columns", {}), "columns", set(columns) if columns is not None else set(cfg.get("columns", {})) if isinstance(cfg.get("columns", {}), dict) else set())
     for name, item in metadata.items():
         text(name, "column name")
-        mapping(item, f"columns.{name}", {"type", "meaning", "date_format", "frame_rate", "units", "role", "exclude_from_target"})
+        mapping(item, f"columns.{name}", {"type", "meaning", "date_format", "frame_rate", "units", "role", "exclude_from_target", "order"})
         if "exclude_from_target" in item and type(item["exclude_from_target"]) is not bool:raise ValueError("exclude_from_target must be boolean")
         if "type" in item and (not isinstance(item["type"], str) or item["type"] not in TYPES):
             raise ValueError(f"columns.{name}.type is unsupported; use one of: {', '.join(sorted(TYPES))} (dates are temporal)")
@@ -73,6 +73,12 @@ def validate_config(raw: dict | None = None, columns: list[str] | None = None) -
         from .temporal_formats import validate_declaration
         validate_declaration(item.get('date_format'),item.get('frame_rate'))
         if "role" in item and (not isinstance(item["role"],str) or item["role"] not in {"identifier","quantity"}): raise ValueError("unsupported column role")
+        if "order" in item:  # FR04 item 2: a declared level order for an ordinal column
+            levels = item["order"]
+            if not isinstance(levels, list) or len(levels) < 2 or any(not isinstance(v, str) or not v.strip() for v in levels):
+                raise ValueError(f"columns.{name}.order must list at least two nonempty levels, in order")
+            if len(set(levels)) != len(levels):
+                raise ValueError(f"columns.{name}.order lists a level more than once")
         if "units" in item: text(item["units"], "column units")
         if "meaning" in item:
             text(item["meaning"], f"columns.{name}.meaning")

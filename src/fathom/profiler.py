@@ -127,7 +127,8 @@ def profile(data: GuideDataFrame, config: dict | None = None) -> ProfilingResult
         reading = infer(values,name,meta)
         typ = meta.get("type", reading["type"])
         # FR04 item 3: count ties among text levels break in natural order; numbers, dates and identifiers keep text order.
-        order = level_key(typ in {"numeric", "latitude", "longitude", "temporal"} or inferred_role(name, meta, cfg) == "identifier")
+        # FR04 item 2: a declared order (columns.<c>.order) comes first.
+        order = level_key(typ in {"numeric", "latitude", "longitude", "temporal"} or inferred_role(name, meta, cfg) == "identifier", meta.get("order"))
         stats = summarize(values, typ, meta)
         col = {"name": name, "observed_type": "CSV text" if values else "empty",
                "count": nrows, "missing": nrows - len(values), "distinct": len(counts),
@@ -136,6 +137,8 @@ def profile(data: GuideDataFrame, config: dict | None = None) -> ProfilingResult
                "inference": reading, "override": {"type": typ, "generator": "human"} if "type" in meta else None,
                "effective_type": typ, "exclude_from_target":meta.get("exclude_from_target",False), "meaning": {"value": meta["meaning"], "generator": "human"} if "meaning" in meta else None,
                "statistics": stats}
+        if "order" in meta:  # FR04 item 2: present only when declared, so profiles without one are unchanged
+            col["order"] = {"value": list(meta["order"]), "generator": "human"}
         columns.append(col)
         prefix = f"column-{index}"
         finding(prefix + "-type", "interpretation", f"{name}: inferred {reading['type']}; effective {typ}"

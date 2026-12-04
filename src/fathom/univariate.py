@@ -274,8 +274,8 @@ def missingness_patterns(columns,rows):
             'basis':'Canonical nulls only; exact row masks, not causal or within-group analysis.'}
 
 
-def text_profile(raw,name,bins=None,identifier=False):
-    order=level_key(identifier)
+def text_profile(raw,name,bins=None,identifier=False,levels=None):
+    order=level_key(identifier,levels)
     values=[v for v in raw if v is not None];counts=Counter(values);n=len(values)
     blank={'empty':sum(v=='' for v in values),'whitespace':sum(bool(v) and not v.strip() for v in values),
            'tokens':sum(v.strip().casefold() in {'na','nan','none','null','blank','n/a'} for v in values),
@@ -409,7 +409,7 @@ def enrich_columns(columns,rows,raw_rows,cfg,emit,findings):
         if typ in {'numeric','latitude','longitude'}:stats,charts=numeric_profile(values,name,meta.get('units') or ('degrees (inferred)' if typ in {'latitude','longitude'} else None),cfg.get('bins'))
         elif typ=='temporal':stats,charts=temporal_profile(values,name,cfg,meta)
         role=inferred_role(name,meta,cfg);basis='human' if meta.get('role') else 'human (schema key)' if name in cfg['schema'].get('key',[]) else 'inferred from column name'
-        if typ not in {'numeric','latitude','longitude','temporal'}:stats,charts=text_profile(raw,name,cfg.get('bins'),identifier=role=='identifier')
+        if typ not in {'numeric','latitude','longitude','temporal'}:stats,charts=text_profile(raw,name,cfg.get('bins'),identifier=role=='identifier',levels=meta.get('order'))
         col['univariate']={'statistics':stats,'charts':charts,'role':role,'role_basis':basis if role else 'unknown','units':{'value':meta['units'],'generator':'human'} if meta.get('units') else None}
         if role=='identifier' or (typ not in {'numeric','latitude','longitude','temporal'} and len(values)>=5 and len(set(values))/len(values)>=.9):
             col['univariate']['top_n_suppression']='Identifier-like values; values rarely repeat.' if role=='identifier' else 'Values rarely repeat (at least 90% distinct among nonmissing values).'
