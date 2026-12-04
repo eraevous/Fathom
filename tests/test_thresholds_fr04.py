@@ -199,3 +199,20 @@ def test_numeric_target_runs_at_each_mean_gap_bound(make_profile, value):
     assert [x['marked'] for x in gates] == ([True] * 3 if value == 0.1 else [False] * 3)
     assert next(r for r in ta['thresholds'] if r['name'] == 'target_mean_gap_sd')['value'] == value
     assert render_html(ProfilingResult(d)) and render_markdown(ProfilingResult(d))
+
+
+@pytest.mark.parametrize('target', ['y', 'label'])
+def test_default_run_matches_the_artifact_main_produced_before_this_change(target):
+    """Default compatibility with a target active: main at 111620a (before #97) wrote these artifacts
+    from tests/fixtures/thresholds/target.csv with only `target` declared; mean, rate and
+    missing-share contrasts are all marked in them."""
+    from pathlib import Path
+    from fathom.connectors import CSVConnector
+    from fathom.profiler import profile
+    here = Path(__file__).parent / 'fixtures' / 'thresholds'
+    saved = json.loads((here / f'target-{target}.main-111620a.json').read_text())
+    now = json.loads(profile(CSVConnector(here / 'target.csv').load(), {'target': target}).to_json())
+    assert sum(len(g['contrasts']) for s in saved['target_analysis']['groups'] for g in s['groups'])
+    for doc in (saved, now):
+        doc['source'].pop('origin')
+    assert now == saved
