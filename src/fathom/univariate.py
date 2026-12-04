@@ -10,6 +10,7 @@ import re
 import statistics
 
 from .parsing import finite_number, parse_date, parse_temporal, MONTH_NAMES
+from .time_zones import suggestion, zone_columns
 
 PERCENTILES=(1,5,25,33,50,66,75,95,99)
 
@@ -392,6 +393,7 @@ def temporal_profile(values,name,cfg,meta):
 
 
 def enrich_columns(columns,rows,raw_rows,cfg,emit,findings):
+    zone_cols=zone_columns(columns,raw_rows)
     for i,col in enumerate(columns):
         name=col['name'];meta=cfg['columns'].get(name,{});typ=col['effective_type']
         values=[r[i] for r in rows if r[i] is not None];raw=[r[i] for r in raw_rows]
@@ -417,6 +419,13 @@ def enrich_columns(columns,rows,raw_rows,cfg,emit,findings):
             frame_faults={k:v for k,v in stats.get('parse_faults',{}).items() if k.startswith('frame_')}
             if frame_faults:notice('temporal_frame_fault',f'{name}: '+ '; '.join(k+': '+str(v['count'])+' value(s); '+v['message'] for k,v in frame_faults.items()),frame_faults)
             bases=stats.get('intraday',{}).get('bases',[])
+            if bases and all(b['basis']=='naive' for b in bases):
+                zone=suggestion(cfg.get('context',{}).get('source'),zone_cols)
+                if zone['candidates']:
+                    stats['intraday']['zone_suggestion']=zone
+                    named=', '.join(c['zone']+' ('+c['from']+')' for c in zone['candidates'])
+                    said=f"Suggested zone: {zone['zone']}, from {named}. This is a suggestion; it is not applied" if zone['zone'] else f"The provenance names more than one zone ({named}), so none is suggested; none is applied"
+                    notice('time_zone_suggestion',f'{name}: no time zone or UTC offset is written; times are kept as written local clocks. {said}.',zone,f'Confirm the time zone of {name} before comparing its times with other sources.',kind='question')
             if len(bases)>1:notice('temporal_clock_bases',f'{name}: {len(bases)} clock bases are kept separate; no timezone conversion or cross-basis ordering is applied.',{'bases':[b['basis'] for b in bases]},'Confirm the timezone/clock meaning before comparing instants across bases.')
             for rule,key,message in [('two_digit_year','two_digit_years','has two-digit years under a fixed 69 pivot; the century is ambiguous'),('ambiguous_date','ambiguous_dates','has ambiguous numeric month/day readings'),('placeholder_date','placeholder_dates','contains possible placeholder dates'),('future_date','after_reference','contains dates after the declared snapshot'),('far_future_date','beyond_fixed_year_2100','contains dates beyond the fixed year-2100 bound')]:
                 if stats.get(key):notice(rule,f"{name}: {stats[key]} value(s) {message}.",stats,f'Confirm the original dates and format of {name}; no century or date is silently repaired.')
