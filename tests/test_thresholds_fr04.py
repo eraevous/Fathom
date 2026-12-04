@@ -1,0 +1,101 @@
+"""FR04 item 10: the target-contrast thresholds are configurable within bounds."""
+import json
+
+import pytest
+
+from fathom.config import validate_config
+from fathom.models import ProfilingResult
+from fathom.renderers import md_text, render_html, render_markdown
+from fathom.target import summarize_groups
+from fathom.thresholds import REGISTRY, validate
+
+CS = [{'name': 'g', 'effective_type': 'categorical'}, {'name': 'y', 'effective_type': 'categorical'}]
+NUM = [{'name': 'g', 'effective_type': 'categorical'}, {'name': 'y', 'effective_type': 'numeric'}]
+# A 20-point rate gap: group A is 60% yes, group B 40% yes.
+RATE_ROWS = [['A', 'yes']] * 6 + [['A', 'no']] * 4 + [['B', 'yes']] * 4 + [['B', 'no']] * 6
+
+
+def rate_marks(rows, thresholds=None):
+    s = summarize_groups(rows, CS, 0, 1, thresholds)
+    return [g['value'] for g in s['groups'] if any(c['measure'].startswith('rate') for c in g['contrasts'])]
+
+
+def test_defaults_are_the_recorded_rules():
+    assert validate(None) == {'target_mean_gap_sd': 1.0, 'target_rate_gap': 0.3}
+    assert validate_config({})['thresholds'] == validate(None)
+
+
+@pytest.mark.parametrize('name', sorted(REGISTRY))
+def test_values_outside_bounds_are_refused_not_clamped(name):
+    default, low, high = REGISTRY[name][:3]
+    for ok in (low, high, default):
+        assert validate({name: ok})[name] == ok
+    for bad in (low / 2, high + 1, 0, -1, float('nan'), float('inf'), True, '0.3', None):
+        with pytest.raises(ValueError, match=f'thresholds.{name} must be a number from'):
+            validate_config({'thresholds': {name: bad}})
+
+
+def test_unknown_names_and_non_mappings_are_refused():
+    for bad in ({'skew': 1}, [0.3], 'x'):
+        with pytest.raises(ValueError, match='thresholds must be a mapping with keys'):
+            validate_config({'thresholds': bad})
+
+
+def test_lower_rate_gap_marks_a_contrast_the_default_does_not():
+    # Violating fixture: a 20-point gap marks once the threshold is below it.
+    assert rate_marks(RATE_ROWS) == []
+    assert rate_marks(RATE_ROWS, validate({'target_rate_gap': 0.15})) == ['A', 'B']
+    s = summarize_groups(RATE_ROWS, CS, 0, 1, validate({'target_rate_gap': 0.15}))
+    basis = {c['basis'] for g in s['groups'] for c in g['contrasts']}
+    assert basis == {'absolute gap >=15 percentage points'}
+    gate = next(x for x in s['groups'][0]['gates'] if x['measure'] == 'rate: yes')
+    assert gate['threshold'] == 0.15 and gate['marked'] is True
+    # Clean decoy: raising it never adds a mark.
+    assert rate_marks(RATE_ROWS, validate({'target_rate_gap': 0.5})) == []
+
+
+def test_mean_gap_scales_with_the_sd_multiple():
+    rows = [['A', '0']] * 10 + [['B', '1']] * 10 + [['C', '10']] * 10
+    marked = lambda t: [g['value'] for g in summarize_groups(rows, NUM, 0, 1, t)['groups'] if g['contrasts']]
+    # Overall population SD is about 4.5; group gaps to the rest are 5.5 (A), 4 (B), 9.5 (C).
+    assert marked(None) == ['A', 'C']
+    assert marked(validate({'target_mean_gap_sd': 1.5})) == ['C']
+    assert marked(validate({'target_mean_gap_sd': 3.0})) == []
+    s = summarize_groups(rows, NUM, 0, 1, validate({'target_mean_gap_sd': 0.5}))
+    assert [g['value'] for g in s['groups'] if g['contrasts']] == ['A', 'B', 'C']
+    assert {c['basis'] for g in s['groups'] for c in g['contrasts']} == {'gap >= 0.5 x overall population SD'}
+
+
+def csv_text():
+    return 'g,y\n' + ''.join(f'{g},{y}\n' for g, y in RATE_ROWS * 3)
+
+
+def test_report_discloses_a_changed_threshold(make_profile):
+    d = make_profile(csv_text(), {'target': 'y', 'thresholds': {'target_rate_gap': 0.15}}).document
+    rows = {r['name']: r for r in d['target_analysis']['thresholds']}
+    assert rows['target_rate_gap'] == {**rows['target_rate_gap'], 'value': 0.15, 'default': 0.3, 'bounds': [0.05, 0.95], 'set_by': 'human'}
+    assert rows['target_mean_gap_sd']['set_by'] == 'system default'
+    note = 'Contrast thresholds changed by configuration: target_rate_gap 0.15 (default 0.3).'
+    assert d['target_analysis']['contrast_rule'] == note
+    assert any(f.get('rule') == 'target_group_contrast' for f in d['findings'])
+    assert note in render_html(ProfilingResult(d))
+    assert md_text(note) in render_markdown(ProfilingResult(d))
+
+
+def test_default_run_adds_nothing_and_marks_nothing_here(make_profile):
+    # A default run adds nothing, so artifacts from before this change stay byte-identical.
+    d = make_profile(csv_text(), {'target': 'y'}).document
+    assert 'contrast_rule' not in d['target_analysis'] and 'thresholds' not in d['target_analysis']
+    assert not any(f.get('rule') == 'target_group_contrast' for f in d['findings'])
+    assert 'Contrast thresholds' not in render_html(ProfilingResult(d))
+    # Declaring the default value is not a change.
+    same = make_profile(csv_text(), {'target': 'y', 'thresholds': {'target_rate_gap': 0.3}}).document
+    assert 'contrast_rule' not in same['target_analysis']
+
+
+def test_output_is_byte_identical_across_runs(make_profile):
+    cfg = {'target': 'y', 'thresholds': {'target_rate_gap': 0.2, 'target_mean_gap_sd': 2}}
+    a, b = (make_profile(csv_text(), cfg).document for _ in range(2))
+    assert json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
+    for render in (render_html, render_markdown):
+        assert render(ProfilingResult(a)).encode() == render(ProfilingResult(b)).encode()
