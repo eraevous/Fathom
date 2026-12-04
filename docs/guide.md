@@ -66,7 +66,8 @@ unmarked derived predictors may remain ranked. Unique continuous numbers stay el
 `columns.NAME.order: [low, medium, high]` declares an ordinal column's level order;
 where levels are listed by label (count ties, rare levels, conditioning levels, class
 lists) they follow it, and levels it doesn't list come after. Labels match exactly,
-case-sensitive. Counts stay the first ranking. Fathom never infers an order; the profile records a declared one as human.
+case-sensitive (T1 and T2 case-fold a boolean target's labels, so declare those in
+lower case). Counts stay the first ranking. Fathom never infers an order; the profile records a declared one as human.
 
 Target pairs and quality missingness contrasts share pair_budget 0–20. Light target
 candidate ranking is separate from selected detail. Selected category-bearing pairs

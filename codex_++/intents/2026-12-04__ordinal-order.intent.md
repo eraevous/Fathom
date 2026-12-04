@@ -29,8 +29,8 @@ Source: Zach, 2026-12-02, read back and confirmed "Yes, send it" (`docs/decision
 3. **Undeclared levels are not flagged.** A value missing from the declaration is placed after the
    declared ones, not reported as invalid. Whether to flag it is a question for Zach.
 4. **Exact label matching.** A declared level matches a value's raw label exactly, case-sensitive
-   (`High` is not `high`). T2 case-folds a boolean target's labels before counting, so a declaration on a
-   boolean target must use the case-folded spelling; boolean targets are a boundary, not tested here.
+   (`High` is not `high`). T1 and T2 case-fold a boolean target's labels before counting, so a declaration on a
+   boolean target must use the case-folded spelling (stated in the guide); not tested here.
 5. **Cramér's V's contingency table** (`relationships.py`) is not reader-facing and its value doesn't
    depend on level order; untouched.
 6. Stacked on #94 (item 3, head c53edb3; Kate found no blocking defect at that head, reply
@@ -46,3 +46,10 @@ whether count-ranked displays (frequency table, bar chart) should switch to leve
 ordinal, and whether an undeclared value gets a labelled declaration-mismatch notice. Her point that
 the repo rule allows labelled inference (it forbids only stating it as fact) is right; declared-only is
 this PR's scope, not a repo requirement.
+
+## After API Kate's refresh (ask efe142acbdea, at a5699fa)
+
+Closed per her: 1, 2, 3, 5. Now addressed: 4 (the no-declaration decoys also check the bar chart and
+T2's under-minimum and one-side-only lists); 6 (the guide states the boolean case-folding exception).
+Her point 7 goes to Zach with the others: the two-level minimum and a declaration winning over an
+identifier role are this PR's design choices, not his requirements.

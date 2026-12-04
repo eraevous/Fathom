@@ -79,6 +79,8 @@ def test_declared_order_reverses_alphabetical_ties_in_every_label_ordered_output
     assert [f["value"] for f in undeclared["frequencies"]] == alphabetical + ["d_odd"]
     assert [x["value"] for x in undeclared["univariate"]["statistics"]["most_common"]] == alphabetical + ["d_odd"]
     assert [x["value"] for x in undeclared["univariate"]["statistics"]["least_common"]] == ["d_odd"] + alphabetical
+    plain_bar = next(ch for ch in undeclared["univariate"]["charts"] if ch["kind"] == "bar")
+    assert [x["label"] for x in plain_bar["data"]] == alphabetical + ["d_odd"]
     assert "order" not in undeclared
 
 
@@ -156,3 +158,8 @@ def test_t2_lists_with_several_classes_follow_declared_order(tmp_path):
     t2 = {x["id"]: x for x in profile(write(tmp_path, ["x", "grade", "fold"], rows), cfg).document["diagnostics"]["results"]}["T2"]
     assert t2["missing_from_evaluation"] == ["z_tr", "a_tr"] and t2["missing_from_train"] == ["y_ev", "b_ev"]
     assert t2["train"]["under_minimum"] == ["z_tr", "a_tr"] and t2["evaluation"]["under_minimum"] == ["y_ev", "top", "mid", "b_ev"]
+    # The same data with no declaration: item 3's natural order, unchanged.
+    del cfg["columns"]
+    plain = {x["id"]: x for x in profile(write(tmp_path, ["x", "grade", "fold"], rows, "p.csv"), cfg).document["diagnostics"]["results"]}["T2"]
+    assert plain["missing_from_evaluation"] == ["a_tr", "z_tr"] and plain["missing_from_train"] == ["b_ev", "y_ev"]
+    assert plain["train"]["under_minimum"] == ["a_tr", "z_tr"] and plain["evaluation"]["under_minimum"] == ["b_ev", "mid", "top", "y_ev"]
