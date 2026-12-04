@@ -50,6 +50,7 @@ def test_disagreeing_evidence_suggests_nothing_and_lists_both(make_profile):
     assert 'more than one zone (UTC (context.source), Europe/Berlin (column tz)), so none is suggested' in f['message']
     z = intraday(doc)['zone_suggestion']
     assert z['zone'] is None and z['applied'] is False and len(z['candidates']) == 2
+    assert 'not checked against a zone database' in f['message']
 
 
 def test_report_shows_the_suggestion_label(make_profile):
@@ -81,6 +82,8 @@ def test_output_is_byte_identical_across_runs(make_profile):
     a = make_profile(text, {'context': {'source': 'UTC'}}).document
     b = make_profile(text, {'context': {'source': 'UTC'}}).document
     assert json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
+    for render in (render_html, render_markdown):
+        assert render(ProfilingResult(a)).encode() == render(ProfilingResult(b)).encode()
 
 
 def test_suggestion_leaves_temporal_statistics_unchanged(make_profile):
@@ -115,6 +118,6 @@ def test_repeated_evidence_missing_cells_and_token_boundaries(make_profile):
     z = intraday(doc)['zone_suggestion']
     assert z['zone'] == 'Europe/Berlin' and z['candidates'] == [{'zone': 'Europe/Berlin', 'from': 'context.source'}, {'zone': 'Europe/Berlin', 'from': 'column tz'}]
     # Malformed or embedded tokens are not names.
-    for source in ('Europe/', 'xEurope/Berlin', 'Europe/Berlin/x/y', 'UTC+1', 'path/Europe/Berlin', 'Mars/Olympus'):
+    for source in ('Europe/', 'xEurope/Berlin', 'Europe/Berlin/x/y', 'UTC+1', 'UTC-1', 'UTC+01:00', 'UTC-0530', 'path/Europe/Berlin', 'Mars/Olympus'):
         bad = make_profile(csv_text(['at'], [[s] for s in STAMPS]), {'context': {'source': source}}).document
         assert not zone_findings(bad), source
