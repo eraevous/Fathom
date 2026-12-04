@@ -64,6 +64,14 @@ def test_mean_gap_scales_with_the_sd_multiple():
     s = summarize_groups(rows, NUM, 0, 1, validate({'target_mean_gap_sd': 0.5}))
     assert [g['value'] for g in s['groups'] if g['contrasts']] == ['A', 'B', 'C']
     assert {c['basis'] for g in s['groups'] for c in g['contrasts']} == {'gap >= 0.5 x overall population SD'}
+    # The recorded gate carries the scaled threshold and the mark.
+    gates = {g['value']: next(x for x in g['gates'] if x['measure'] == 'mean') for g in s['groups']}
+    sd = summarize_groups(rows, NUM, 0, 1)['groups'][0]['gates'][0]['threshold']
+    assert all(x['threshold'] == pytest.approx(sd * 0.5) for x in gates.values())
+    assert [v for v, x in gates.items() if x['marked']] == ['A', 'B', 'C']
+    high = summarize_groups(rows, NUM, 0, 1, validate({'target_mean_gap_sd': 1.5}))['groups']
+    assert [g['value'] for g in high if g['gates'][0]['marked']] == ['C']
+    assert high[0]['gates'][0]['threshold'] == pytest.approx(sd * 1.5)
 
 
 def csv_text():
@@ -73,9 +81,9 @@ def csv_text():
 def test_report_discloses_a_changed_threshold(make_profile):
     d = make_profile(csv_text(), {'target': 'y', 'thresholds': {'target_rate_gap': 0.15}}).document
     rows = {r['name']: r for r in d['target_analysis']['thresholds']}
-    assert rows['target_rate_gap'] == {**rows['target_rate_gap'], 'value': 0.15, 'default': 0.3, 'bounds': [0.05, 0.95], 'set_by': 'human'}
-    assert rows['target_mean_gap_sd']['set_by'] == 'system default'
-    note = 'Contrast thresholds changed by configuration: target_rate_gap 0.15 (default 0.3).'
+    assert rows['target_rate_gap'] == {**rows['target_rate_gap'], 'value': 0.15, 'default': 0.3, 'bounds': [0.05, 0.95], 'status': 'nondefault'}
+    assert rows['target_mean_gap_sd']['status'] == 'default'
+    note = 'Contrast thresholds differ from their defaults: target_rate_gap 0.15 (default 0.3).'
     assert d['target_analysis']['contrast_rule'] == note
     assert any(f.get('rule') == 'target_group_contrast' for f in d['findings'])
     assert note in render_html(ProfilingResult(d))
@@ -99,3 +107,54 @@ def test_output_is_byte_identical_across_runs(make_profile):
     assert json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
     for render in (render_html, render_markdown):
         assert render(ProfilingResult(a)).encode() == render(ProfilingResult(b)).encode()
+
+
+def test_missing_share_gap_follows_the_rate_threshold():
+    # Group A is missing 50% of y, group B 25%: a 25-point gap.
+    rows = [['A', '']] * 4 + [['A', '1']] * 4 + [['B', '']] * 2 + [['B', '2']] * 6
+    def missing(t):
+        s = summarize_groups(rows, NUM, 0, 1, t)
+        gates = {g['value']: next(x for x in g['gates'] if x['measure'] == 'missing share') for g in s['groups']}
+        marked = [g['value'] for g in s['groups'] if any(c['measure'] == 'missing share' for c in g['contrasts'])]
+        return gates, marked
+    gates, marked = missing(None)
+    assert marked == [] and gates['A']['threshold'] == 0.3 and gates['A']['gap'] == 0.25
+    gates, marked = missing(validate({'target_rate_gap': 0.2}))
+    assert marked == ['A', 'B'] and gates['A']['threshold'] == 0.2 and gates['A']['marked'] is True
+
+
+@pytest.mark.parametrize('name', sorted(REGISTRY))
+@pytest.mark.parametrize('end', [1, 2])
+def test_analysis_runs_at_each_bound(make_profile, name, end):
+    value = REGISTRY[name][end]
+    d = make_profile(csv_text(), {'target': 'y', 'thresholds': {name: value}}).document
+    ta = d['target_analysis']
+    assert ta['status'] == 'active' and ta['groups']
+    row = next(r for r in ta['thresholds'] if r['name'] == name)
+    assert row['value'] == value and row['status'] == 'nondefault'
+    assert render_html(ProfilingResult(d)) and render_markdown(ProfilingResult(d))
+
+
+def test_pdf_states_a_changed_threshold(make_profile):
+    pytest.importorskip('reportlab')
+    from fathom.exports import export_bundle
+    p = make_profile(csv_text(), {'target': 'y', 'thresholds': {'target_rate_gap': 0.15}})
+    files, status = export_bundle(p, ['pdf'])
+    assert status['formats']['pdf']['status'] == 'written'
+    pdf = files['report.pdf']  # line-wrapped PDF text runs; parentheses are escaped
+    assert b'Contrast thresholds differ from their defaults: ' in pdf
+    i = pdf.index(b'(target_rate_gap ) Tj')
+    assert b'(0.15) Tj' in pdf[i:i + 120] and b'\\(default 0.3' in pdf[i:i + 120]
+    plain, _ = export_bundle(make_profile(csv_text(), {'target': 'y'}), ['pdf'])
+    assert b'Contrast thresholds' not in plain['report.pdf']
+
+
+def test_configure_page_names_the_keys_and_says_they_change_which_contrasts_qualify():
+    from fathom.configure import FIXED_RULES
+    rules = {r['name']: r['rule'] for r in FIXED_RULES}
+    assert rules['Target group contrast (rates, missing share)'].startswith('default: ')
+    assert 'thresholds.target_rate_gap in YAML (0.05 to 0.95, default 0.3)' in rules['Target group contrast (rates, missing share)']
+    assert 'thresholds.target_mean_gap_sd in YAML (0.1 to 3, default 1)' in rules['Target group contrast (numeric)']
+    import inspect, fathom.configure as c
+    src = inspect.getsource(c.render_page)
+    assert 'changing one changes which contrasts qualify' in src and 'none can suppress' not in src

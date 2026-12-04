@@ -42,8 +42,8 @@ TS_GRANULARITIES = ["auto", *GRAINS]
 TS_PASSTHROUGH = ("max_lag", "top_n")  # kept from --config, not offered as controls
 
 FIXED_RULES = [
-    {"name": "Target group contrast (numeric)", "rule": "group mean versus rest marked only when the gap is >= the overall population SD of the target; set thresholds.target_mean_gap_sd in YAML (0.1 to 3, default 1)", "source": "FT-TA-R1@2 (implements FT-R7@2); bounds FR04 item 10"},
-    {"name": "Target group contrast (rates, missing share)", "rule": "absolute gap >= 30 percentage points; set thresholds.target_rate_gap in YAML (0.05 to 0.95, default 0.3)", "source": "FT-TA-R1@2 (implements FT-R7@2); bounds FR04 item 10"},
+    {"name": "Target group contrast (numeric)", "rule": "default: group mean versus rest marked only when the gap is >= the overall population SD of the target; set thresholds.target_mean_gap_sd in YAML (0.1 to 3, default 1)", "source": "FT-TA-R1@2 (implements FT-R7@2); bounds FR04 item 10"},
+    {"name": "Target group contrast (rates, missing share)", "rule": "default: absolute gap >= 30 percentage points; set thresholds.target_rate_gap in YAML (0.05 to 0.95, default 0.3)", "source": "FT-TA-R1@2 (implements FT-R7@2); bounds FR04 item 10"},
     {"name": "Date parsing", "rule": "two-digit years pivot at 69; ambiguous numeric dates read MDY unless date_format is declared; alternatives kept", "source": "FT-UNI-R1@2 (spec003)"},
     *({"name": "Row structure: " + k.replace("_", " "), "rule": v, "source": "FT-ROW2-R1@2"} for k, v in ROW_RULES.items()),
 ]
@@ -703,7 +703,7 @@ def render_page(schema: dict, brief: str | None = None, download_name: str = "fa
                  + control_attrs(k, f"sections.{s['key']}", "true", None if on else "false") + '> render ' + escape(s["title"]) + '</label>' + state(k) + '</p>')
     h.append('</div></section>')
     # Fixed rules
-    h.append('<section><h2>Evidentiary rules (read-only)</h2><p class="muted">These thresholds decide what counts as evidence. This page offers no control for them and none can suppress a warning or finding; the two target-contrast thresholds can be changed in YAML under thresholds, within the bounds shown, and the report states any changed value.</p><div class="scroll"><table><thead><tr><th>Rule</th><th>Threshold</th><th>Recorded source</th></tr></thead><tbody>')
+    h.append('<section><h2>Evidentiary rules (read-only)</h2><p class="muted">These thresholds decide what counts as evidence. This page offers no control for them. The two target-contrast thresholds are defaults that YAML can change under thresholds, within the bounds shown; changing one changes which contrasts qualify, and the report states any nondefault value.</p><div class="scroll"><table><thead><tr><th>Rule</th><th>Threshold</th><th>Recorded source</th></tr></thead><tbody>')
     for r in schema["fixed_rules"]:
         h.append('<tr><td>' + escape(r["name"]) + '</td><td>' + escape(r["rule"]) + '</td><td>' + escape(r["source"]) + '</td></tr>')
     h.append('</tbody></table></div><h3>Not offered by this page</h3><ul>' + ''.join('<li><b>' + escape(e["key"]) + '</b>: ' + escape(e["status"]) + '</li>' for e in schema["extension_points"]) + '</ul></section>')

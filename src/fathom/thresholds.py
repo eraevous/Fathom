@@ -3,9 +3,11 @@
 Zach, 2026-12-02: thresholds "should be customizable, as long as they don't
 interfere with does it run at all". A value outside its bounds is refused when
 the configuration is read; it is never clamped silently. A run with any
-non-default value records every threshold (value, default, bounds, who set it)
+non-default value records every threshold (value, default, bounds, default or
+nondefault; a value equal to its default counts as default)
 and states the change next to the findings it decides; a default run adds nothing,
-so earlier artifacts stay byte-identical. The bounds are the lane's proposal.
+so earlier artifacts stay byte-identical. The bounds are the lane's policy proposal for Zach, not
+proven limits: any value in range runs, and the bounds keep the rule meaningful.
 """
 
 # name: (default, low, high, what it decides, recorded source)
@@ -37,11 +39,11 @@ def validate(raw: object) -> dict:
 def disclosure(values: dict) -> list:
     """What each threshold was in this run, for the artifact."""
     return [{"name": n, "value": values[n], "default": d, "bounds": [lo, hi], "decides": what, "source": src,
-             "set_by": "human" if values[n] != d else "system default"}
+             "status": "nondefault" if values[n] != d else "default"}
             for n, (d, lo, hi, what, src) in REGISTRY.items()]
 
 
 def sentence(rows: list) -> str:
-    changed = [r for r in rows if r["set_by"] == "human"]
-    return "Contrast thresholds changed by configuration: " + "; ".join(
+    changed = [r for r in rows if r["status"] == "nondefault"]
+    return "Contrast thresholds differ from their defaults: " + "; ".join(
         f"{r['name']} {r['value']:g} (default {r['default']:g})" for r in changed) + "."
