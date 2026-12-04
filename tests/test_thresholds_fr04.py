@@ -91,7 +91,7 @@ def test_report_discloses_a_changed_threshold(make_profile):
 
 
 def test_default_run_adds_nothing_and_marks_nothing_here(make_profile):
-    # A default run adds nothing, so artifacts from before this change stay byte-identical.
+    # A default run adds no fields (default compatibility; saved-artifact comparisons are in test_salvage.py).
     d = make_profile(csv_text(), {'target': 'y'}).document
     assert 'contrast_rule' not in d['target_analysis'] and 'thresholds' not in d['target_analysis']
     assert not any(f.get('rule') == 'target_group_contrast' for f in d['findings'])
@@ -185,3 +185,17 @@ def test_each_threshold_leaves_the_other_rules_unchanged():
     assert gates_by(rate, 'mean') == gates_by(base, 'mean')
     # And for a categorical target, the mean threshold changes nothing at all.
     assert summarize_groups(RATE_ROWS, CS, 0, 1, validate({'target_mean_gap_sd': 3.0})) == summarize_groups(RATE_ROWS, CS, 0, 1)
+
+
+@pytest.mark.parametrize('value', [REGISTRY['target_mean_gap_sd'][1], REGISTRY['target_mean_gap_sd'][2]])
+def test_numeric_target_runs_at_each_mean_gap_bound(make_profile, value):
+    text = 'g,y\n' + ''.join(f'{g},{y}\n' for g, y in [['A', '0']] * 10 + [['B', '1']] * 10 + [['C', '10']] * 10)
+    d = make_profile(text, {'target': 'y', 'thresholds': {'target_mean_gap_sd': value}}).document
+    ta = d['target_analysis']
+    assert ta['status'] == 'active'
+    gates = [x for s in ta['groups'] for g in s['groups'] for x in g['gates'] if x['measure'] == 'mean']
+    assert gates and all(x['status'] == 'computed' for x in gates)
+    # 0.1 marks every group (gaps 4 to 9.5 against about 0.45); 3 marks none (against about 13.5).
+    assert [x['marked'] for x in gates] == ([True] * 3 if value == 0.1 else [False] * 3)
+    assert next(r for r in ta['thresholds'] if r['name'] == 'target_mean_gap_sd')['value'] == value
+    assert render_html(ProfilingResult(d)) and render_markdown(ProfilingResult(d))

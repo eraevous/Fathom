@@ -180,7 +180,7 @@ def build_target_analysis(rows,columns,cfg,selection,pairs,emit):
     result={'target':target,'status':'active' if target and ranked else 'skipped','reason':'Target declared; detailed relationships share pair_budget.' if target and ranked else 'No target declared; documentation/QA fallback applies.' if not target else 'No eligible target relationships; see exclusions.','warning':WARNING,'grouping_policy':selection.get('grouping_policy','Within-group summaries accompany selected category-bearing pairs only.'),'ranked':[{'column':r['left'],**{k:r[k] for k in ('rank','measure','value','strength','n','selected')}} for r in ranked],'excluded':selection['excluded'],'groups':[],'charts':[]}
     from .thresholds import disclosure,sentence,validate
     shown=disclosure(cfg.get('thresholds') or validate(None))
-    if any(r['status']=='nondefault' for r in shown):result['thresholds']=shown;result['contrast_rule']=sentence(shown)  # default runs keep their earlier artifact bytes
+    if any(r['status']=='nondefault' for r in shown):result['thresholds']=shown;result['contrast_rule']=sentence(shown)  # default runs add no fields
     for pi,pair in enumerate(pairs):
         if 'association' not in pair:continue
         ix,iy=[next(i for i,c in enumerate(columns) if c['name']==name) for name in (pair['left'],pair['right'])]

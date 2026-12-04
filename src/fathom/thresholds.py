@@ -5,8 +5,8 @@ interfere with does it run at all". A value outside its bounds is refused when
 the configuration is read; it is never clamped silently. A run with any
 non-default value records every threshold (value, default, bounds, default or
 nondefault; a value equal to its default counts as default)
-and states the change next to the findings it decides; a default run adds nothing,
-so earlier artifacts stay byte-identical. The bounds are the lane's policy proposal for Zach, not
+and states the change next to the findings it decides. A default run adds no
+fields and keeps the earlier decision rules (default compatibility, a proposed contract). The bounds are the lane's policy proposal for Zach, not
 proven limits: any value in range runs, and the bounds keep the rule meaningful.
 """
 
