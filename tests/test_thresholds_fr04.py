@@ -136,10 +136,14 @@ def test_analysis_runs_at_each_bound(make_profile, name, end):
 
 
 def test_pdf_states_a_changed_threshold(make_profile):
-    pytest.importorskip('reportlab')
+    import importlib.util
     from fathom.exports import export_bundle
     p = make_profile(csv_text(), {'target': 'y', 'thresholds': {'target_rate_gap': 0.15}})
     files, status = export_bundle(p, ['pdf'])
+    if importlib.util.find_spec('reportlab') is None:
+        # Optional dependency absent: the export degrades, it doesn't crash (DG-RF).
+        assert files == {} and status['formats']['pdf']['status'] == 'unavailable'
+        return
     assert status['formats']['pdf']['status'] == 'written'
     pdf = files['report.pdf']  # line-wrapped PDF text runs; parentheses are escaped
     assert b'Contrast thresholds differ from their defaults: ' in pdf
