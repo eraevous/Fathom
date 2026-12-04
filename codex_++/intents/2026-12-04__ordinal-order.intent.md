@@ -28,7 +28,21 @@ Source: Zach, 2026-12-02, read back and confirmed "Yes, send it" (`docs/decision
    Showing a frequency table in level order instead of count order would be a further change.
 3. **Undeclared levels are not flagged.** A value missing from the declaration is placed after the
    declared ones, not reported as invalid. Whether to flag it is a question for Zach.
-4. **Cramér's V's contingency table** (`relationships.py`) is not reader-facing and its value doesn't
+4. **Exact label matching.** A declared level matches a value's raw label exactly, case-sensitive
+   (`High` is not `high`). T2 case-folds a boolean target's labels before counting, so a declaration on a
+   boolean target must use the case-folded spelling; boolean targets are a boundary, not tested here.
+5. **Cramér's V's contingency table** (`relationships.py`) is not reader-facing and its value doesn't
    depend on level order; untouched.
-5. Stacked on #94 (item 3, head c53edb3; Kate found no blocking defect at that head, reply
+6. Stacked on #94 (item 3, head c53edb3; Kate found no blocking defect at that head, reply
    226bff6ab890), because it extends `level_key`.
+
+## After API Kate's review (ask 61eb48cb910f, 2026-12-04T13:33:51Z, changes requested at f4db7bf)
+
+Tests added for each coverage gap she named: a whitespace-only level; reversed-order ties in
+frequencies, most/least common and the bar chart; full T2 train and evaluation class lists, both
+under-minimum lists and both one-side-only lists with several classes each; exact label matching;
+the configurator keeps a declared order. Her two design points go to Zach (handoff output, For Zach):
+whether count-ranked displays (frequency table, bar chart) should switch to level order for a declared
+ordinal, and whether an undeclared value gets a labelled declaration-mismatch notice. Her point that
+the repo rule allows labelled inference (it forbids only stating it as fact) is right; declared-only is
+this PR's scope, not a repo requirement.
