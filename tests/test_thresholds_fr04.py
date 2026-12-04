@@ -91,7 +91,7 @@ def test_report_discloses_a_changed_threshold(make_profile):
 
 
 def test_default_run_adds_nothing_and_marks_nothing_here(make_profile):
-    # A default run adds no fields (default compatibility; saved-artifact comparisons are in test_salvage.py).
+    # A default run adds no fields (default compatibility; see the saved-artifact comparison at the end of this file).
     d = make_profile(csv_text(), {'target': 'y'}).document
     assert 'contrast_rule' not in d['target_analysis'] and 'thresholds' not in d['target_analysis']
     assert not any(f.get('rule') == 'target_group_contrast' for f in d['findings'])
