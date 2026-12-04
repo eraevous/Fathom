@@ -97,6 +97,7 @@ def test_every_request_needs_token_and_exact_authority(tmp_path):
     b'input: /etc/passwd\n',b'out: /tmp/escape\n',b'command: whoami\n',
     b'pair_budget: 1\npair_budget: 2\n',b'!!python/object/apply:os.system [whoami]',
     b'columns: {absent: {type: numeric}}',b'[invalid',b'\xff',b'columns: {value: {type: fictional}}',
+    b'time_series: [{time: key, granularities: [{day: 1}]}]',
 ])
 def test_hostile_config_and_clean_decoy(tmp_path,payload):
     with running(tmp_path) as c:
