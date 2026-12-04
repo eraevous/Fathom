@@ -1,0 +1,3576 @@
+{
+  "annotations": {},
+  "bivariate": [
+    {
+      "association": {
+        "measure": "Correlation ratio eta",
+        "strength": 0.8432828341,
+        "value": 0.8432828341
+      },
+      "focus": 1,
+      "generator": "rule:target-v1",
+      "left": "y",
+      "method": "grouped_numeric",
+      "right": "label",
+      "semantics": "inferred",
+      "statistics": {
+        "eta": 0.8432828341,
+        "group_column": "label",
+        "groups": [
+          {
+            "mean": 8.3636363636,
+            "n": 11,
+            "value": "no"
+          },
+          {
+            "mean": 0.4,
+            "n": 10,
+            "value": "yes"
+          }
+        ],
+        "n": 21,
+        "numeric_column": "y"
+      },
+      "strength": 0.8432828341,
+      "type_pair": {
+        "basis": "Descriptive complete-case summaries of one snapshot; not causal; no p-values. Selection and ranking are unchanged: these measures describe pairs the screening measure already selected.",
+        "binary_rule": "A column is binary when its values in the complete cases of the pair, parsed for its effective type, have exactly two distinct values (0/1 and other two-valued numbers, true/false and two-level categories). Levels are in sort order (numeric order for numbers); the second is the index level. Level order carries no domain meaning. A binary column paired with a category of three or more levels is read as category×category.",
+        "chart": {
+          "data": [
+            {
+              "box": {
+                "max": 10.0,
+                "median": 10.0,
+                "min": 1.0,
+                "q1": 10.0,
+                "q3": 10.0
+              },
+              "excluded_nonpositive": 0,
+              "label": "no",
+              "n": 11
+            },
+            {
+              "box": {
+                "max": 1.0,
+                "median": 0.0,
+                "min": 0.0,
+                "q1": 0.0,
+                "q3": 1.0
+              },
+              "excluded_nonpositive": 0,
+              "label": "yes",
+              "n": 10
+            }
+          ],
+          "kind": "group_box",
+          "n": 21,
+          "note": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation.",
+          "omitted_nonpositive": 0,
+          "plotted": 21,
+          "title": "Type pair: y by label",
+          "total_rows": 30,
+          "values_format": "display",
+          "x_label": "y",
+          "x_scale": "linear",
+          "y_label": "label"
+        },
+        "groups": [
+          {
+            "iqr": 0.0,
+            "max": 10.0,
+            "mean": 8.3636363636,
+            "median": 10.0,
+            "min": 1.0,
+            "n": 11,
+            "q1": 10.0,
+            "q3": 10.0,
+            "value": "no"
+          },
+          {
+            "iqr": 1.0,
+            "max": 1.0,
+            "mean": 0.4,
+            "median": 0.0,
+            "min": 0.0,
+            "n": 10,
+            "q1": 0.0,
+            "q3": 1.0,
+            "value": "yes"
+          }
+        ],
+        "measures": {
+          "index_level": "yes",
+          "mean_difference": -7.9636363636,
+          "median_difference": -10.0,
+          "rank_biserial": -0.9272727273,
+          "reference_level": "no"
+        },
+        "n": 21,
+        "pair_type": "binary×numeric",
+        "roles": [
+          {
+            "column": "y",
+            "role": "numeric"
+          },
+          {
+            "column": "label",
+            "levels": [
+              "no",
+              "yes"
+            ],
+            "role": "binary"
+          }
+        ],
+        "wording": {
+          "magnitude": 0.9272727273,
+          "near_zero": false,
+          "rule": "Wording only, not a test or strength band: a headline magnitude below 0.1 is worded \"near zero (no notable association)\". Headline: max(|Pearson r|, |Spearman rho|); square root of rank eta-squared; |rank-biserial|; bias-corrected Cramer's V; |phi|. Independent columns can exceed 0.1 in small samples; no action is selected from it."
+        }
+      },
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "association": {
+        "measure": "Cramer's V",
+        "strength": 0.4264014327,
+        "value": 0.4264014327
+      },
+      "focus": 1,
+      "generator": "rule:target-v1",
+      "left": "g",
+      "method": "categorical_association",
+      "right": "label",
+      "semantics": "inferred",
+      "statistics": {
+        "cramers_v": 0.4264014327,
+        "n": 30
+      },
+      "strength": 0.4264014327,
+      "type_pair": {
+        "basis": "Descriptive complete-case summaries of one snapshot; not causal; no p-values. Selection and ranking are unchanged: these measures describe pairs the screening measure already selected.",
+        "binary_rule": "A column is binary when its values in the complete cases of the pair, parsed for its effective type, have exactly two distinct values (0/1 and other two-valued numbers, true/false and two-level categories). Levels are in sort order (numeric order for numbers); the second is the index level. Level order carries no domain meaning. A binary column paired with a category of three or more levels is read as category×category.",
+        "chart": {
+          "column_labels": [
+            "no",
+            "yes"
+          ],
+          "counts": [
+            [
+              4,
+              6
+            ],
+            [
+              6,
+              4
+            ],
+            [
+              9,
+              1
+            ]
+          ],
+          "kind": "heat_table",
+          "n": 30,
+          "note": "Counts of complete cases; the bar in each cell is that cell’s share of its row. Descriptive, not causal.",
+          "row_labels": [
+            "A",
+            "B",
+            "C"
+          ],
+          "title": "Type pair: g × label",
+          "total_rows": 30,
+          "x_label": "label",
+          "y_label": "g"
+        },
+        "measures": {
+          "columns_k": 2,
+          "cramers_v": 0.4264014327,
+          "cramers_v_bias_corrected": 0.3418817294,
+          "rows_k": 3
+        },
+        "n": 30,
+        "pair_type": "category×category",
+        "roles": [
+          {
+            "column": "g",
+            "role": "category"
+          },
+          {
+            "column": "label",
+            "levels": [
+              "no",
+              "yes"
+            ],
+            "role": "binary"
+          }
+        ],
+        "table": {
+          "basis": "Rows are the left column, columns the right column. At most 10 levels per side are shown (most frequent, then sort order), remaining levels are summed in a final \"other levels\" row/column. Measures use the full table.",
+          "column_column": "label",
+          "column_levels": [
+            "no",
+            "yes"
+          ],
+          "counts": [
+            [
+              4,
+              6
+            ],
+            [
+              6,
+              4
+            ],
+            [
+              9,
+              1
+            ]
+          ],
+          "other_column_levels": 0,
+          "other_row_levels": 0,
+          "row_column": "g",
+          "row_levels": [
+            "A",
+            "B",
+            "C"
+          ],
+          "shown_cap": 10
+        },
+        "wording": {
+          "magnitude": 0.3418817294,
+          "near_zero": false,
+          "rule": "Wording only, not a test or strength band: a headline magnitude below 0.1 is worded \"near zero (no notable association)\". Headline: max(|Pearson r|, |Spearman rho|); square root of rank eta-squared; |rank-biserial|; bias-corrected Cramer's V; |phi|. Independent columns can exceed 0.1 in small samples; no action is selected from it."
+        }
+      },
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "focus": 1,
+      "generator": "rule:quality-v1",
+      "left": "y",
+      "method": "missingness_by_group",
+      "right": "label",
+      "semantics": "inferred",
+      "statistics": {
+        "grouping": "observed labels",
+        "groups": [
+          {
+            "missing": 8,
+            "n": 19,
+            "rate": 0.42105263157894735,
+            "value": "no"
+          },
+          {
+            "missing": 1,
+            "n": 11,
+            "rate": 0.09090909090909091,
+            "value": "yes"
+          }
+        ],
+        "n": 30,
+        "spread": 0.3301435407
+      },
+      "strength": 0.3301435407,
+      "uncertainty": "Observed missing-rate contrast, not a missingness mechanism or causation; grouping can be inferred."
+    },
+    {
+      "focus": 0,
+      "generator": "rule:quality-v1",
+      "left": "y",
+      "method": "missingness_by_group",
+      "right": "g",
+      "semantics": "inferred",
+      "statistics": {
+        "grouping": "observed labels",
+        "groups": [
+          {
+            "missing": 4,
+            "n": 10,
+            "rate": 0.4,
+            "value": "A"
+          },
+          {
+            "missing": 4,
+            "n": 10,
+            "rate": 0.4,
+            "value": "B"
+          },
+          {
+            "missing": 1,
+            "n": 10,
+            "rate": 0.1,
+            "value": "C"
+          }
+        ],
+        "n": 30,
+        "spread": 0.3
+      },
+      "strength": 0.3,
+      "uncertainty": "Observed missing-rate contrast, not a missingness mechanism or causation; grouping can be inferred."
+    }
+  ],
+  "columns": [
+    {
+      "count": 30,
+      "distinct": 3,
+      "effective_type": "categorical",
+      "examples": [
+        "A",
+        "B",
+        "C"
+      ],
+      "exclude_from_target": false,
+      "frequencies": [
+        {
+          "count": 10,
+          "value": "A"
+        },
+        {
+          "count": 10,
+          "value": "B"
+        },
+        {
+          "count": 10,
+          "value": "C"
+        }
+      ],
+      "inference": {
+        "alternatives": [
+          "free text",
+          "identifier",
+          "unobserved category levels"
+        ],
+        "confidence": "rule-based, uncalibrated",
+        "reasons": [
+          "At most 20 distinct strings, with repetition and distinct fraction <= 0.8."
+        ],
+        "type": "categorical"
+      },
+      "meaning": null,
+      "missing": 0,
+      "name": "g",
+      "observed_type": "CSV text",
+      "override": null,
+      "statistics": {},
+      "univariate": {
+        "charts": [
+          {
+            "coverage": 1.0,
+            "data": [
+              {
+                "count": 10,
+                "label": "A",
+                "share": 0.3333333333333333
+              },
+              {
+                "count": 10,
+                "label": "B",
+                "share": 0.3333333333333333
+              },
+              {
+                "count": 10,
+                "label": "C",
+                "share": 0.3333333333333333
+              }
+            ],
+            "denominator": 30,
+            "kind": "bar",
+            "title": "Most common values of g",
+            "x_label": "Values (count)",
+            "y_label": "Value (top 10 + remainder)"
+          },
+          {
+            "bin_rule": "whole-number columns: one bar per value up to 16 values; beyond that, the best 16-value range with a sparse tail (at most 5% of rows) in a callout, else up to 16 equal whole-value bars (system default)",
+            "data": [
+              {
+                "count": 30,
+                "high": 1.5,
+                "label": "1",
+                "low": 0.5
+              }
+            ],
+            "kind": "histogram",
+            "measure": "string_length",
+            "title": "String lengths in g",
+            "whole_number_bins": {
+              "width": 1
+            },
+            "x_label": "Raw string length (characters)",
+            "y_label": "Values (count)"
+          }
+        ],
+        "role": null,
+        "role_basis": "unknown",
+        "statistics": {
+          "candidate_blanks": {
+            "empty": 0,
+            "tokens": 0,
+            "unavailable_lexeme": 0,
+            "whitespace": 0
+          },
+          "casing": {
+            "lower": 0,
+            "mixed": 0,
+            "uncased": 0,
+            "upper": 30
+          },
+          "common_substrings": [],
+          "entropy_bits": 1.5849625007,
+          "least_common": [
+            {
+              "count": 10,
+              "value": "A"
+            },
+            {
+              "count": 10,
+              "value": "B"
+            },
+            {
+              "count": 10,
+              "value": "C"
+            }
+          ],
+          "length": {
+            "max": 1,
+            "mean": 1,
+            "median": 1.0,
+            "min": 1
+          },
+          "most_common": [
+            {
+              "count": 10,
+              "value": "A"
+            },
+            {
+              "count": 10,
+              "value": "B"
+            },
+            {
+              "count": 10,
+              "value": "C"
+            }
+          ],
+          "rare_level_count": 0,
+          "rare_levels": [],
+          "raw_lexemes": 30,
+          "special_character_basis": "character occurrences; whitespace excluded",
+          "special_character_total": 0,
+          "special_characters": [],
+          "substring_basis": "case-folded word tokens, length>=2",
+          "substring_total": 0,
+          "top_n_coverage": {
+            "count": 30,
+            "n": 10,
+            "share": 1.0
+          }
+        },
+        "units": null
+      }
+    },
+    {
+      "count": 30,
+      "distinct": 3,
+      "effective_type": "numeric",
+      "examples": [
+        "0",
+        "1",
+        "10"
+      ],
+      "exclude_from_target": false,
+      "frequencies": [
+        {
+          "count": 9,
+          "value": "10"
+        },
+        {
+          "count": 6,
+          "value": "0"
+        },
+        {
+          "count": 6,
+          "value": "1"
+        }
+      ],
+      "inference": {
+        "alternatives": [
+          "categorical codes",
+          "identifier",
+          "quantity with unknown units"
+        ],
+        "confidence": "rule-based, uncalibrated",
+        "reasons": [
+          "Finite numeric readings (local currency/thousands syntax allowed); named numeric columns may retain up to 20% incompatible values, counted separately."
+        ],
+        "type": "numeric"
+      },
+      "meaning": null,
+      "missing": 9,
+      "name": "y",
+      "observed_type": "CSV text",
+      "override": null,
+      "statistics": {
+        "invalid": 0,
+        "max": 10.0,
+        "mean": 4.5714285714,
+        "median": 1.0,
+        "min": 0.0,
+        "negatives": 0,
+        "population_std": 4.7164497198,
+        "valid": 21,
+        "zeros": 6
+      },
+      "univariate": {
+        "charts": [
+          {
+            "bin_rule": "whole-number columns: one bar per value up to 16 values; beyond that, the best 16-value range with a sparse tail (at most 5% of rows) in a callout, else up to 16 equal whole-value bars (system default)",
+            "data": [
+              {
+                "count": 6,
+                "high": 0.5,
+                "label": "0",
+                "low": -0.5
+              },
+              {
+                "count": 6,
+                "high": 1.5,
+                "label": "1",
+                "low": 0.5
+              },
+              {
+                "count": 0,
+                "high": 2.5,
+                "label": "2",
+                "low": 1.5
+              },
+              {
+                "count": 0,
+                "high": 3.5,
+                "label": "3",
+                "low": 2.5
+              },
+              {
+                "count": 0,
+                "high": 4.5,
+                "label": "4",
+                "low": 3.5
+              },
+              {
+                "count": 0,
+                "high": 5.5,
+                "label": "5",
+                "low": 4.5
+              },
+              {
+                "count": 0,
+                "high": 6.5,
+                "label": "6",
+                "low": 5.5
+              },
+              {
+                "count": 0,
+                "high": 7.5,
+                "label": "7",
+                "low": 6.5
+              },
+              {
+                "count": 0,
+                "high": 8.5,
+                "label": "8",
+                "low": 7.5
+              },
+              {
+                "count": 0,
+                "high": 9.5,
+                "label": "9",
+                "low": 8.5
+              },
+              {
+                "count": 9,
+                "high": 10.5,
+                "label": "10",
+                "low": 9.5
+              }
+            ],
+            "kind": "histogram",
+            "title": "Distribution of y",
+            "whole_number_bins": {
+              "width": 1
+            },
+            "x_label": "y (recorded values; units unknown)",
+            "y_label": "Rows (count)"
+          },
+          {
+            "box": {
+              "max": 10.0,
+              "median": 1.0,
+              "min": 0.0,
+              "q1": 0.0,
+              "q3": 10.0
+            },
+            "kind": "box",
+            "title": "Five-number view of y",
+            "x_label": "y (recorded values; units unknown)",
+            "y_label": "Column"
+          },
+          {
+            "kind": "ecdf",
+            "n": 21,
+            "omitted_points": 0,
+            "points": [
+              {
+                "count": 6,
+                "cumulative": 0.2857142857142857,
+                "x": 0.0
+              },
+              {
+                "count": 12,
+                "cumulative": 0.5714285714285714,
+                "x": 1.0
+              },
+              {
+                "count": 21,
+                "cumulative": 1.0,
+                "x": 10.0
+              }
+            ],
+            "title": "Empirical cumulative distribution of y",
+            "x_label": "y (recorded values; units unknown)",
+            "y_label": "Finite values at or below X (%)"
+          }
+        ],
+        "role": null,
+        "role_basis": "unknown",
+        "statistics": {
+          "excess_kurtosis": -1.9017506944,
+          "finite": 21,
+          "formatting": "Local currency/thousands/parenthesis parsing; symbols do not establish units or comparability.",
+          "integers": 21,
+          "kurtosis_interpretation": "No elevated tail weight under this moment rule; not a normality test.",
+          "least_common": [
+            {
+              "count": 6,
+              "value": "0"
+            },
+            {
+              "count": 6,
+              "value": "1"
+            },
+            {
+              "count": 9,
+              "value": "10"
+            }
+          ],
+          "most_common": [
+            {
+              "count": 9,
+              "value": "10"
+            },
+            {
+              "count": 6,
+              "value": "0"
+            },
+            {
+              "count": 6,
+              "value": "1"
+            }
+          ],
+          "negatives": {
+            "count": 0,
+            "share": 0.0
+          },
+          "non_integers": 0,
+          "percentiles": {
+            "1": 0.0,
+            "25": 0.0,
+            "33": 1.0,
+            "5": 0.0,
+            "50": 1.0,
+            "66": 10.0,
+            "75": 10.0,
+            "95": 10.0,
+            "99": 10.0
+          },
+          "share_denominator": "finite values",
+          "skew_interpretation": "No strong tail asymmetry under this moment rule.",
+          "skewness": 0.269267557,
+          "zeros": {
+            "count": 6,
+            "share": 0.2857142857142857
+          }
+        },
+        "units": null
+      }
+    },
+    {
+      "count": 30,
+      "distinct": 2,
+      "effective_type": "categorical",
+      "examples": [
+        "yes",
+        "no"
+      ],
+      "exclude_from_target": false,
+      "frequencies": [
+        {
+          "count": 19,
+          "value": "no"
+        },
+        {
+          "count": 11,
+          "value": "yes"
+        }
+      ],
+      "inference": {
+        "alternatives": [
+          "free text",
+          "identifier",
+          "unobserved category levels"
+        ],
+        "confidence": "rule-based, uncalibrated",
+        "reasons": [
+          "At most 20 distinct strings, with repetition and distinct fraction <= 0.8."
+        ],
+        "type": "categorical"
+      },
+      "meaning": null,
+      "missing": 0,
+      "name": "label",
+      "observed_type": "CSV text",
+      "override": null,
+      "statistics": {},
+      "univariate": {
+        "charts": [
+          {
+            "coverage": 1.0,
+            "data": [
+              {
+                "count": 19,
+                "label": "no",
+                "share": 0.6333333333333333
+              },
+              {
+                "count": 11,
+                "label": "yes",
+                "share": 0.36666666666666664
+              }
+            ],
+            "denominator": 30,
+            "kind": "bar",
+            "title": "Most common values of label",
+            "x_label": "Values (count)",
+            "y_label": "Value (top 10 + remainder)"
+          },
+          {
+            "bin_rule": "whole-number columns: one bar per value up to 16 values; beyond that, the best 16-value range with a sparse tail (at most 5% of rows) in a callout, else up to 16 equal whole-value bars (system default)",
+            "data": [
+              {
+                "count": 19,
+                "high": 2.5,
+                "label": "2",
+                "low": 1.5
+              },
+              {
+                "count": 11,
+                "high": 3.5,
+                "label": "3",
+                "low": 2.5
+              }
+            ],
+            "kind": "histogram",
+            "measure": "string_length",
+            "title": "String lengths in label",
+            "whole_number_bins": {
+              "width": 1
+            },
+            "x_label": "Raw string length (characters)",
+            "y_label": "Values (count)"
+          }
+        ],
+        "role": null,
+        "role_basis": "unknown",
+        "statistics": {
+          "candidate_blanks": {
+            "empty": 0,
+            "tokens": 0,
+            "unavailable_lexeme": 0,
+            "whitespace": 0
+          },
+          "casing": {
+            "lower": 30,
+            "mixed": 0,
+            "uncased": 0,
+            "upper": 0
+          },
+          "common_substrings": [
+            {
+              "count": 19,
+              "value": "no"
+            },
+            {
+              "count": 11,
+              "value": "yes"
+            }
+          ],
+          "entropy_bits": 0.9480782436,
+          "least_common": [
+            {
+              "count": 11,
+              "value": "yes"
+            },
+            {
+              "count": 19,
+              "value": "no"
+            }
+          ],
+          "length": {
+            "max": 3,
+            "mean": 2.3666666667,
+            "median": 2.0,
+            "min": 2
+          },
+          "most_common": [
+            {
+              "count": 19,
+              "value": "no"
+            },
+            {
+              "count": 11,
+              "value": "yes"
+            }
+          ],
+          "rare_level_count": 0,
+          "rare_levels": [],
+          "raw_lexemes": 30,
+          "special_character_basis": "character occurrences; whitespace excluded",
+          "special_character_total": 0,
+          "special_characters": [],
+          "substring_basis": "case-folded word tokens, length>=2",
+          "substring_total": 30,
+          "top_n_coverage": {
+            "count": 30,
+            "n": 10,
+            "share": 1.0
+          }
+        },
+        "units": null
+      }
+    }
+  ],
+  "context": {
+    "other_changes": [],
+    "snapshot_date": null,
+    "source": null,
+    "transformations": []
+  },
+  "dataset": {
+    "basis": {
+      "columns": [
+        "g",
+        "y",
+        "label"
+      ],
+      "filename": "target.csv",
+      "inferred_types": {
+        "categorical": 2,
+        "numeric": 1
+      }
+    },
+    "description": {
+      "generator": "rule:schema-sketch-v1",
+      "status": "inferred",
+      "text": "Schema sketch: 30 rows and 3 columns; domain and row unit are unknown. These readings are inferred, not domain facts."
+    },
+    "title": {
+      "generator": "rule:filename-v1",
+      "status": "inferred",
+      "text": "target"
+    }
+  },
+  "dataset_summary": {
+    "columns": 3,
+    "complete_columns": {
+      "count": 2,
+      "share": 0.6666666666666666
+    },
+    "complete_rows": {
+      "count": 21,
+      "share": 0.7
+    },
+    "constant_columns": [],
+    "duplicate_columns": 0,
+    "duplicate_groups": [],
+    "duplicate_rows": 23,
+    "finding_links": {
+      "columns": [
+        "summary-columns"
+      ],
+      "complete_columns": [
+        "summary-complete-columns"
+      ],
+      "complete_rows": [
+        "summary-complete-rows"
+      ],
+      "constant_columns": [
+        "summary-constant-columns"
+      ],
+      "duplicate_columns": [
+        "summary-duplicate-columns"
+      ],
+      "duplicate_groups": [
+        "summary-duplicate-groups"
+      ],
+      "duplicate_rows": [
+        "summary-duplicate-rows"
+      ],
+      "inferred_types": [
+        "summary-inferred-types"
+      ],
+      "lockstep_columns": [
+        "summary-lockstep-columns"
+      ],
+      "lockstep_groups": [
+        "summary-lockstep-groups"
+      ],
+      "missing_cells": [
+        "summary-missing-cells"
+      ],
+      "near_constant_columns": [
+        "summary-near-constant-columns"
+      ],
+      "rows": [
+        "summary-rows"
+      ]
+    },
+    "inferred_types": {
+      "categorical": 2,
+      "numeric": 1
+    },
+    "lockstep_columns": 0,
+    "lockstep_groups": [],
+    "missing_cells": {
+      "count": 9,
+      "share": 0.1
+    },
+    "near_constant_columns": [],
+    "rows": 30
+  },
+  "dependencies": {
+    "scipy": "not requested"
+  },
+  "findings": [
+    {
+      "evidence": [
+        {
+          "path": "overview",
+          "value": {
+            "columns": 3,
+            "duplicate_rows": 23,
+            "missing_cells": 9,
+            "rows": 30
+          }
+        }
+      ],
+      "generator": "rule:profile-v1",
+      "id": "shape",
+      "kind": "observation",
+      "message": "The snapshot contains 30 rows and 3 columns.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "Row unit is not inferred from shape."
+    },
+    {
+      "evidence": [
+        {
+          "path": "overview.duplicate_rows",
+          "value": 23
+        },
+        {
+          "path": "row_structure.duplicate_rows",
+          "value": {
+            "count": 23,
+            "positions": [
+              2,
+              3,
+              4,
+              5,
+              6,
+              8,
+              9,
+              10,
+              12,
+              13
+            ]
+          }
+        }
+      ],
+      "generator": "rule:profile-v1",
+      "id": "duplicates",
+      "kind": "observation",
+      "message": "23 full rows repeat beyond their first occurrence. Repeating rows (1-based): 2, 3, 4, 5, 6, 8, 9, 10, 12, 13, first 10 of 23.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "Measured in the supplied snapshot only."
+    },
+    {
+      "evidence": [
+        {
+          "finding": "duplicates"
+        }
+      ],
+      "generator": "rule:review-v1",
+      "id": "duplicates-review",
+      "kind": "action",
+      "message": "Review whether repeated rows are expected before removing any; confirm the row unit.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "Review suggestion, not a defect verdict or permission to alter data."
+    },
+    {
+      "evidence": [
+        {
+          "path": "columns.0.inference",
+          "value": {
+            "alternatives": [
+              "free text",
+              "identifier",
+              "unobserved category levels"
+            ],
+            "confidence": "rule-based, uncalibrated",
+            "reasons": [
+              "At most 20 distinct strings, with repetition and distinct fraction <= 0.8."
+            ],
+            "type": "categorical"
+          }
+        }
+      ],
+      "generator": "rule:profile-v1",
+      "id": "column-0-type",
+      "kind": "interpretation",
+      "message": "g: inferred categorical; effective categorical (inferred, not a domain fact).",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "Lexical reading only; alternatives remain possible. Human type overrides are declarations."
+    },
+    {
+      "evidence": [
+        {
+          "path": "columns.0.meaning",
+          "value": null
+        }
+      ],
+      "generator": "rule:profile-v1",
+      "id": "column-0-meaning",
+      "kind": "question",
+      "message": "What is the domain meaning of g?",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "The table cannot establish domain meaning."
+    },
+    {
+      "evidence": [
+        {
+          "path": "columns.1.inference",
+          "value": {
+            "alternatives": [
+              "categorical codes",
+              "identifier",
+              "quantity with unknown units"
+            ],
+            "confidence": "rule-based, uncalibrated",
+            "reasons": [
+              "Finite numeric readings (local currency/thousands syntax allowed); named numeric columns may retain up to 20% incompatible values, counted separately."
+            ],
+            "type": "numeric"
+          }
+        }
+      ],
+      "generator": "rule:profile-v1",
+      "id": "column-1-type",
+      "kind": "interpretation",
+      "message": "y: inferred numeric; effective numeric (inferred, not a domain fact).",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "Lexical reading only; alternatives remain possible. Human type overrides are declarations."
+    },
+    {
+      "evidence": [
+        {
+          "path": "columns.1.missing",
+          "value": 9
+        }
+      ],
+      "generator": "rule:profile-v1",
+      "id": "column-1-missing",
+      "kind": "observation",
+      "message": "y: 9 of 30 cells are missing.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "Measured in the supplied snapshot only."
+    },
+    {
+      "evidence": [
+        {
+          "finding": "column-1-missing"
+        }
+      ],
+      "generator": "rule:review-v1",
+      "id": "column-1-missing-review",
+      "kind": "action",
+      "message": "Inspect missing values in y and ask how absence was generated before choosing a treatment.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "Review suggestion, not a defect verdict or permission to alter data."
+    },
+    {
+      "evidence": [
+        {
+          "path": "columns.1.meaning",
+          "value": null
+        }
+      ],
+      "generator": "rule:profile-v1",
+      "id": "column-1-meaning",
+      "kind": "question",
+      "message": "What is the domain meaning of y?",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "The table cannot establish domain meaning."
+    },
+    {
+      "evidence": [
+        {
+          "path": "columns.2.inference",
+          "value": {
+            "alternatives": [
+              "free text",
+              "identifier",
+              "unobserved category levels"
+            ],
+            "confidence": "rule-based, uncalibrated",
+            "reasons": [
+              "At most 20 distinct strings, with repetition and distinct fraction <= 0.8."
+            ],
+            "type": "categorical"
+          }
+        }
+      ],
+      "generator": "rule:profile-v1",
+      "id": "column-2-type",
+      "kind": "interpretation",
+      "message": "label: inferred categorical; effective categorical (inferred, not a domain fact).",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "Lexical reading only; alternatives remain possible. Human type overrides are declarations."
+    },
+    {
+      "evidence": [
+        {
+          "path": "columns.2.meaning",
+          "value": null
+        }
+      ],
+      "generator": "rule:profile-v1",
+      "id": "column-2-meaning",
+      "kind": "question",
+      "message": "What is the domain meaning of label?",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "The table cannot establish domain meaning."
+    },
+    {
+      "evidence": [
+        {
+          "path": "working_record.row_unit",
+          "value": null
+        }
+      ],
+      "generator": "rule:profile-v1",
+      "id": "unknown-row_unit",
+      "kind": "question",
+      "message": "What is the row unit?",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "Unknown; requires information from the data owner or generating process."
+    },
+    {
+      "evidence": [
+        {
+          "path": "working_record.generating_process",
+          "value": null
+        }
+      ],
+      "generator": "rule:profile-v1",
+      "id": "unknown-generating_process",
+      "kind": "question",
+      "message": "What is the generating process?",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "Unknown; requires information from the data owner or generating process."
+    },
+    {
+      "evidence": [
+        {
+          "path": "working_record.missingness_mechanism",
+          "value": null
+        }
+      ],
+      "generator": "rule:profile-v1",
+      "id": "unknown-missingness_mechanism",
+      "kind": "question",
+      "message": "What is the missingness mechanism?",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "uncertainty": "Unknown; requires information from the data owner or generating process."
+    },
+    {
+      "columns": [],
+      "evidence": [
+        {
+          "path": "quality.dataset_summary",
+          "value": {
+            "rows": 30
+          }
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "summary-rows",
+      "kind": "observation",
+      "message": "Dataset rows: 30.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "dataset_summary",
+      "uncertainty": "Measured on this snapshot under a heuristic; not proof of an error or a domain cause."
+    },
+    {
+      "columns": [],
+      "evidence": [
+        {
+          "path": "quality.dataset_summary",
+          "value": {
+            "columns": 3
+          }
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "summary-columns",
+      "kind": "observation",
+      "message": "Dataset columns: 3.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "dataset_summary",
+      "uncertainty": "Measured on this snapshot under a heuristic; not proof of an error or a domain cause."
+    },
+    {
+      "columns": [],
+      "evidence": [
+        {
+          "path": "quality.dataset_summary",
+          "value": {
+            "complete_rows": {
+              "count": 21,
+              "share": 0.7
+            }
+          }
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "summary-complete-rows",
+      "kind": "observation",
+      "message": "Dataset complete rows: 21 (70.0%).",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "dataset_summary",
+      "uncertainty": "Measured on this snapshot under a heuristic; not proof of an error or a domain cause."
+    },
+    {
+      "columns": [],
+      "evidence": [
+        {
+          "path": "quality.dataset_summary",
+          "value": {
+            "complete_columns": {
+              "count": 2,
+              "share": 0.6666666666666666
+            }
+          }
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "summary-complete-columns",
+      "kind": "observation",
+      "message": "Dataset complete columns: 2 (66.7%).",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "dataset_summary",
+      "uncertainty": "Measured on this snapshot under a heuristic; not proof of an error or a domain cause."
+    },
+    {
+      "columns": [],
+      "evidence": [
+        {
+          "path": "quality.dataset_summary",
+          "value": {
+            "missing_cells": {
+              "count": 9,
+              "share": 0.1
+            }
+          }
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "summary-missing-cells",
+      "kind": "observation",
+      "message": "Dataset missing cells: 9 (10.0%).",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "dataset_summary",
+      "uncertainty": "Measured on this snapshot under a heuristic; not proof of an error or a domain cause."
+    },
+    {
+      "columns": [],
+      "evidence": [
+        {
+          "path": "quality.dataset_summary",
+          "value": {
+            "duplicate_rows": 23
+          }
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "summary-duplicate-rows",
+      "kind": "observation",
+      "message": "Dataset duplicate rows: 23.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "dataset_summary",
+      "uncertainty": "Measured on this snapshot under a heuristic; not proof of an error or a domain cause."
+    },
+    {
+      "columns": [],
+      "evidence": [
+        {
+          "path": "quality.dataset_summary",
+          "value": {
+            "duplicate_columns": 0
+          }
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "summary-duplicate-columns",
+      "kind": "observation",
+      "message": "Dataset duplicate columns: 0.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "dataset_summary",
+      "uncertainty": "Measured on this snapshot under a heuristic; not proof of an error or a domain cause."
+    },
+    {
+      "columns": [],
+      "evidence": [
+        {
+          "path": "quality.dataset_summary",
+          "value": {
+            "lockstep_columns": 0
+          }
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "summary-lockstep-columns",
+      "kind": "observation",
+      "message": "Dataset lockstep columns: 0.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "dataset_summary",
+      "uncertainty": "Measured on this snapshot under a heuristic; not proof of an error or a domain cause."
+    },
+    {
+      "columns": [],
+      "evidence": [
+        {
+          "path": "quality.dataset_summary",
+          "value": {
+            "duplicate_groups": []
+          }
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "summary-duplicate-groups",
+      "kind": "observation",
+      "message": "Dataset duplicate groups: none flagged.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "dataset_summary",
+      "uncertainty": "Measured on this snapshot under a heuristic; not proof of an error or a domain cause."
+    },
+    {
+      "columns": [],
+      "evidence": [
+        {
+          "path": "quality.dataset_summary",
+          "value": {
+            "lockstep_groups": []
+          }
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "summary-lockstep-groups",
+      "kind": "observation",
+      "message": "Dataset lockstep groups: none flagged.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "dataset_summary",
+      "uncertainty": "Measured on this snapshot under a heuristic; not proof of an error or a domain cause."
+    },
+    {
+      "columns": [],
+      "evidence": [
+        {
+          "path": "quality.dataset_summary",
+          "value": {
+            "inferred_types": {
+              "categorical": 2,
+              "numeric": 1
+            }
+          }
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "summary-inferred-types",
+      "kind": "observation",
+      "message": "Dataset inferred types: categorical: 2, numeric: 1.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "dataset_summary",
+      "uncertainty": "Measured on this snapshot under a heuristic; not proof of an error or a domain cause."
+    },
+    {
+      "columns": [],
+      "evidence": [
+        {
+          "path": "quality.dataset_summary",
+          "value": {
+            "constant_columns": []
+          }
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "summary-constant-columns",
+      "kind": "observation",
+      "message": "Dataset constant columns: none flagged.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "dataset_summary",
+      "uncertainty": "Measured on this snapshot under a heuristic; not proof of an error or a domain cause."
+    },
+    {
+      "columns": [],
+      "evidence": [
+        {
+          "path": "quality.dataset_summary",
+          "value": {
+            "near_constant_columns": []
+          }
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "summary-near-constant-columns",
+      "kind": "observation",
+      "message": "Dataset near constant columns: none flagged.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "dataset_summary",
+      "uncertainty": "Measured on this snapshot under a heuristic; not proof of an error or a domain cause."
+    },
+    {
+      "columns": [
+        "label",
+        "y"
+      ],
+      "evidence": [
+        {
+          "path": "target_analysis.groups.0.groups.0",
+          "value": {
+            "contrasts": [
+              {
+                "basis": "gap >= overall population SD",
+                "group": 8.3636363636,
+                "measure": "mean",
+                "rest": 0.4
+              },
+              {
+                "basis": "absolute gap >=30 percentage points",
+                "group": 0.4210526316,
+                "measure": "missing share",
+                "rest": 0.0909090909
+              }
+            ],
+            "gates": [
+              {
+                "gap": 7.9636363636,
+                "marked": true,
+                "measure": "mean",
+                "status": "computed",
+                "threshold": 4.7164497198
+              },
+              {
+                "gap": 0.3301435407,
+                "marked": true,
+                "measure": "missing share",
+                "status": "computed",
+                "threshold": 0.3
+              }
+            ],
+            "missing": 8,
+            "missing_share": 0.4210526316,
+            "n": 19,
+            "rest_n": 11,
+            "rest_valid": 10,
+            "share": 0.6333333333,
+            "small": false,
+            "statistics": {
+              "max": 10.0,
+              "mean": 8.3636363636,
+              "median": 10.0,
+              "min": 1.0
+            },
+            "valid": 11,
+            "value": "no"
+          }
+        }
+      ],
+      "generator": "rule:target-v1",
+      "id": "target-group-0-0",
+      "kind": "observation",
+      "message": "y differs descriptively in label='no': 19 rows, 11 valid; rest 11 rows. mean 8.36 versus rest 0.4; missing share 0.421 versus rest 0.091.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "target_group_contrast",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "label",
+        "y"
+      ],
+      "evidence": [
+        {
+          "finding": "target-group-0-0"
+        }
+      ],
+      "generator": "rule:target-v1",
+      "id": "target-group-0-0-review",
+      "kind": "action",
+      "message": "Review the collection context and sample sizes for label='no' before interpreting the y contrast.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "target_group_contrast",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "label",
+        "y"
+      ],
+      "evidence": [
+        {
+          "path": "target_analysis.groups.0.groups.1",
+          "value": {
+            "contrasts": [
+              {
+                "basis": "gap >= overall population SD",
+                "group": 0.4,
+                "measure": "mean",
+                "rest": 8.3636363636
+              },
+              {
+                "basis": "absolute gap >=30 percentage points",
+                "group": 0.0909090909,
+                "measure": "missing share",
+                "rest": 0.4210526316
+              }
+            ],
+            "gates": [
+              {
+                "gap": 7.9636363636,
+                "marked": true,
+                "measure": "mean",
+                "status": "computed",
+                "threshold": 4.7164497198
+              },
+              {
+                "gap": 0.3301435407,
+                "marked": true,
+                "measure": "missing share",
+                "status": "computed",
+                "threshold": 0.3
+              }
+            ],
+            "missing": 1,
+            "missing_share": 0.0909090909,
+            "n": 11,
+            "rest_n": 19,
+            "rest_valid": 11,
+            "share": 0.3666666667,
+            "small": false,
+            "statistics": {
+              "max": 1.0,
+              "mean": 0.4,
+              "median": 0.0,
+              "min": 0.0
+            },
+            "valid": 10,
+            "value": "yes"
+          }
+        }
+      ],
+      "generator": "rule:target-v1",
+      "id": "target-group-0-1",
+      "kind": "observation",
+      "message": "y differs descriptively in label='yes': 11 rows, 10 valid; rest 19 rows. mean 0.4 versus rest 8.36; missing share 0.091 versus rest 0.421.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "target_group_contrast",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "label",
+        "y"
+      ],
+      "evidence": [
+        {
+          "finding": "target-group-0-1"
+        }
+      ],
+      "generator": "rule:target-v1",
+      "id": "target-group-0-1-review",
+      "kind": "action",
+      "message": "Review the collection context and sample sizes for label='yes' before interpreting the y contrast.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "target_group_contrast",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "label",
+        "g"
+      ],
+      "evidence": [
+        {
+          "path": "target_analysis.groups.1.groups.0",
+          "value": {
+            "contrasts": [
+              {
+                "basis": "absolute gap >=30 percentage points",
+                "group": 0.2105263158,
+                "measure": "rate: A",
+                "rest": 0.5454545455
+              },
+              {
+                "basis": "absolute gap >=30 percentage points",
+                "group": 0.4736842105,
+                "measure": "rate: C",
+                "rest": 0.0909090909
+              }
+            ],
+            "gates": [
+              {
+                "gap": 0.3349282297,
+                "marked": true,
+                "measure": "rate: A",
+                "status": "computed",
+                "threshold": 0.3
+              },
+              {
+                "gap": 0.04784689,
+                "marked": false,
+                "measure": "rate: B",
+                "status": "computed",
+                "threshold": 0.3
+              },
+              {
+                "gap": 0.3827751196,
+                "marked": true,
+                "measure": "rate: C",
+                "status": "computed",
+                "threshold": 0.3
+              },
+              {
+                "gap": 0.0,
+                "marked": false,
+                "measure": "missing share",
+                "status": "computed",
+                "threshold": 0.3
+              }
+            ],
+            "missing": 0,
+            "missing_share": 0.0,
+            "n": 19,
+            "rest_n": 11,
+            "rest_valid": 11,
+            "share": 0.6333333333,
+            "small": false,
+            "statistics": {
+              "rates": [
+                {
+                  "count": 4,
+                  "share": 0.2105263158,
+                  "value": "A"
+                },
+                {
+                  "count": 6,
+                  "share": 0.3157894737,
+                  "value": "B"
+                },
+                {
+                  "count": 9,
+                  "share": 0.4736842105,
+                  "value": "C"
+                }
+              ]
+            },
+            "valid": 19,
+            "value": "no"
+          }
+        }
+      ],
+      "generator": "rule:target-v1",
+      "id": "target-group-1-0",
+      "kind": "observation",
+      "message": "g differs descriptively in label='no': 19 rows, 19 valid; rest 11 rows. rate: A 0.211 versus rest 0.545; rate: C 0.474 versus rest 0.091.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "target_group_contrast",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "label",
+        "g"
+      ],
+      "evidence": [
+        {
+          "finding": "target-group-1-0"
+        }
+      ],
+      "generator": "rule:target-v1",
+      "id": "target-group-1-0-review",
+      "kind": "action",
+      "message": "Review the collection context and sample sizes for label='no' before interpreting the g contrast.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "target_group_contrast",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "label",
+        "g"
+      ],
+      "evidence": [
+        {
+          "path": "target_analysis.groups.1.groups.1",
+          "value": {
+            "contrasts": [
+              {
+                "basis": "absolute gap >=30 percentage points",
+                "group": 0.5454545455,
+                "measure": "rate: A",
+                "rest": 0.2105263158
+              },
+              {
+                "basis": "absolute gap >=30 percentage points",
+                "group": 0.0909090909,
+                "measure": "rate: C",
+                "rest": 0.4736842105
+              }
+            ],
+            "gates": [
+              {
+                "gap": 0.3349282297,
+                "marked": true,
+                "measure": "rate: A",
+                "status": "computed",
+                "threshold": 0.3
+              },
+              {
+                "gap": 0.04784689,
+                "marked": false,
+                "measure": "rate: B",
+                "status": "computed",
+                "threshold": 0.3
+              },
+              {
+                "gap": 0.3827751196,
+                "marked": true,
+                "measure": "rate: C",
+                "status": "computed",
+                "threshold": 0.3
+              },
+              {
+                "gap": 0.0,
+                "marked": false,
+                "measure": "missing share",
+                "status": "computed",
+                "threshold": 0.3
+              }
+            ],
+            "missing": 0,
+            "missing_share": 0.0,
+            "n": 11,
+            "rest_n": 19,
+            "rest_valid": 19,
+            "share": 0.3666666667,
+            "small": false,
+            "statistics": {
+              "rates": [
+                {
+                  "count": 6,
+                  "share": 0.5454545455,
+                  "value": "A"
+                },
+                {
+                  "count": 4,
+                  "share": 0.3636363636,
+                  "value": "B"
+                },
+                {
+                  "count": 1,
+                  "share": 0.0909090909,
+                  "value": "C"
+                }
+              ]
+            },
+            "valid": 11,
+            "value": "yes"
+          }
+        }
+      ],
+      "generator": "rule:target-v1",
+      "id": "target-group-1-1",
+      "kind": "observation",
+      "message": "g differs descriptively in label='yes': 11 rows, 11 valid; rest 19 rows. rate: A 0.545 versus rest 0.211; rate: C 0.091 versus rest 0.474.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "target_group_contrast",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "label",
+        "g"
+      ],
+      "evidence": [
+        {
+          "finding": "target-group-1-1"
+        }
+      ],
+      "generator": "rule:target-v1",
+      "id": "target-group-1-1-review",
+      "kind": "action",
+      "message": "Review the collection context and sample sizes for label='yes' before interpreting the g contrast.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "target_group_contrast",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "y",
+        "label"
+      ],
+      "evidence": [
+        {
+          "path": "bivariate.0.statistics",
+          "value": {
+            "eta": 0.8432828341,
+            "group_column": "label",
+            "groups": [
+              {
+                "mean": 8.3636363636,
+                "n": 11,
+                "value": "no"
+              },
+              {
+                "mean": 0.4,
+                "n": 10,
+                "value": "yes"
+              }
+            ],
+            "n": 21,
+            "numeric_column": "y"
+          }
+        }
+      ],
+      "generator": "rule:pairs-v1",
+      "id": "pair-0",
+      "kind": "observation",
+      "message": "Selected relationship: y × label (inferred); Correlation ratio eta=0.8432828341, complete n=21. Descriptive, not causal.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "selected_relation",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "y",
+        "label"
+      ],
+      "evidence": [
+        {
+          "finding": "pair-0"
+        }
+      ],
+      "generator": "rule:target-v1",
+      "id": "pair-0-review",
+      "kind": "action",
+      "message": "Review the meanings, measurement timing and possible leakage in y and label before using their association to make decisions.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "target_relationship_review",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "y",
+        "label"
+      ],
+      "evidence": [
+        {
+          "path": "bivariate.0.type_pair",
+          "value": {
+            "basis": "Descriptive complete-case summaries of one snapshot; not causal; no p-values. Selection and ranking are unchanged: these measures describe pairs the screening measure already selected.",
+            "binary_rule": "A column is binary when its values in the complete cases of the pair, parsed for its effective type, have exactly two distinct values (0/1 and other two-valued numbers, true/false and two-level categories). Levels are in sort order (numeric order for numbers); the second is the index level. Level order carries no domain meaning. A binary column paired with a category of three or more levels is read as category×category.",
+            "groups": [
+              {
+                "iqr": 0.0,
+                "max": 10.0,
+                "mean": 8.3636363636,
+                "median": 10.0,
+                "min": 1.0,
+                "n": 11,
+                "q1": 10.0,
+                "q3": 10.0,
+                "value": "no"
+              },
+              {
+                "iqr": 1.0,
+                "max": 1.0,
+                "mean": 0.4,
+                "median": 0.0,
+                "min": 0.0,
+                "n": 10,
+                "q1": 0.0,
+                "q3": 1.0,
+                "value": "yes"
+              }
+            ],
+            "measures": {
+              "index_level": "yes",
+              "mean_difference": -7.9636363636,
+              "median_difference": -10.0,
+              "rank_biserial": -0.9272727273,
+              "reference_level": "no"
+            },
+            "n": 21,
+            "pair_type": "binary×numeric",
+            "roles": [
+              {
+                "column": "y",
+                "role": "numeric"
+              },
+              {
+                "column": "label",
+                "levels": [
+                  "no",
+                  "yes"
+                ],
+                "role": "binary"
+              }
+            ],
+            "wording": {
+              "magnitude": 0.9272727273,
+              "near_zero": false,
+              "rule": "Wording only, not a test or strength band: a headline magnitude below 0.1 is worded \"near zero (no notable association)\". Headline: max(|Pearson r|, |Spearman rho|); square root of rank eta-squared; |rank-biserial|; bias-corrected Cramer's V; |phi|. Independent columns can exceed 0.1 in small samples; no action is selected from it."
+            }
+          }
+        }
+      ],
+      "gate": "Wording only, not a test or strength band: a headline magnitude below 0.1 is worded \"near zero (no notable association)\". Headline: max(|Pearson r|, |Spearman rho|); square root of rank eta-squared; |rank-biserial|; bias-corrected Cramer's V; |phi|. Independent columns can exceed 0.1 in small samples; no action is selected from it.",
+      "generator": "rule:type-pairs-v1",
+      "id": "pair-0-type",
+      "kind": "observation",
+      "message": "y by label (binary×numeric, complete n 21): label 'yes' n 10, median 0; label 'no' n 11, median 10; difference in medians -10; difference in means -7.96; rank-biserial -0.927. Values of y tend to be lower when label is 'yes'. Descriptive, not causal.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "type_pair_association",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "g",
+        "label"
+      ],
+      "evidence": [
+        {
+          "path": "bivariate.1.statistics",
+          "value": {
+            "cramers_v": 0.4264014327,
+            "n": 30
+          }
+        }
+      ],
+      "generator": "rule:pairs-v1",
+      "id": "pair-1",
+      "kind": "observation",
+      "message": "Selected relationship: g × label (inferred); Cramer's V=0.4264014327, complete n=30. Descriptive, not causal.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "selected_relation",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "g",
+        "label"
+      ],
+      "evidence": [
+        {
+          "finding": "pair-1"
+        }
+      ],
+      "generator": "rule:target-v1",
+      "id": "pair-1-review",
+      "kind": "action",
+      "message": "Review the meanings, measurement timing and possible leakage in g and label before using their association to make decisions.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "target_relationship_review",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "g",
+        "label"
+      ],
+      "evidence": [
+        {
+          "path": "bivariate.1.type_pair",
+          "value": {
+            "basis": "Descriptive complete-case summaries of one snapshot; not causal; no p-values. Selection and ranking are unchanged: these measures describe pairs the screening measure already selected.",
+            "binary_rule": "A column is binary when its values in the complete cases of the pair, parsed for its effective type, have exactly two distinct values (0/1 and other two-valued numbers, true/false and two-level categories). Levels are in sort order (numeric order for numbers); the second is the index level. Level order carries no domain meaning. A binary column paired with a category of three or more levels is read as category×category.",
+            "measures": {
+              "columns_k": 2,
+              "cramers_v": 0.4264014327,
+              "cramers_v_bias_corrected": 0.3418817294,
+              "rows_k": 3
+            },
+            "n": 30,
+            "pair_type": "category×category",
+            "roles": [
+              {
+                "column": "g",
+                "role": "category"
+              },
+              {
+                "column": "label",
+                "levels": [
+                  "no",
+                  "yes"
+                ],
+                "role": "binary"
+              }
+            ],
+            "table": {
+              "basis": "Rows are the left column, columns the right column. At most 10 levels per side are shown (most frequent, then sort order), remaining levels are summed in a final \"other levels\" row/column. Measures use the full table.",
+              "column_column": "label",
+              "column_levels": [
+                "no",
+                "yes"
+              ],
+              "counts": [
+                [
+                  4,
+                  6
+                ],
+                [
+                  6,
+                  4
+                ],
+                [
+                  9,
+                  1
+                ]
+              ],
+              "other_column_levels": 0,
+              "other_row_levels": 0,
+              "row_column": "g",
+              "row_levels": [
+                "A",
+                "B",
+                "C"
+              ],
+              "shown_cap": 10
+            },
+            "wording": {
+              "magnitude": 0.3418817294,
+              "near_zero": false,
+              "rule": "Wording only, not a test or strength band: a headline magnitude below 0.1 is worded \"near zero (no notable association)\". Headline: max(|Pearson r|, |Spearman rho|); square root of rank eta-squared; |rank-biserial|; bias-corrected Cramer's V; |phi|. Independent columns can exceed 0.1 in small samples; no action is selected from it."
+            }
+          }
+        }
+      ],
+      "gate": "Wording only, not a test or strength band: a headline magnitude below 0.1 is worded \"near zero (no notable association)\". Headline: max(|Pearson r|, |Spearman rho|); square root of rank eta-squared; |rank-biserial|; bias-corrected Cramer's V; |phi|. Independent columns can exceed 0.1 in small samples; no action is selected from it.",
+      "generator": "rule:type-pairs-v1",
+      "id": "pair-1-type",
+      "kind": "observation",
+      "message": "g × label (category×category, complete n 30, 3 by 2 levels): Cramer's V 0.426; bias-corrected V 0.342. Shares of label levels differ across g levels; see the table. Descriptive, not causal.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "type_pair_association",
+      "uncertainty": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+    },
+    {
+      "columns": [
+        "y",
+        "label"
+      ],
+      "evidence": [
+        {
+          "path": "bivariate.2.statistics",
+          "value": {
+            "grouping": "observed labels",
+            "groups": [
+              {
+                "missing": 8,
+                "n": 19,
+                "rate": 0.42105263157894735,
+                "value": "no"
+              },
+              {
+                "missing": 1,
+                "n": 11,
+                "rate": 0.09090909090909091,
+                "value": "yes"
+              }
+            ],
+            "n": 30,
+            "spread": 0.3301435407
+          }
+        }
+      ],
+      "gate": "2..20 groups, each n>=3, missing-rate spread>=0.30; first 20 grouping columns, target first then lexical",
+      "generator": "rule:quality-v1",
+      "id": "pair-2",
+      "kind": "observation",
+      "message": "Missingness in y varies across label groups by 33.0%.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "conditional_missingness",
+      "uncertainty": "Observed missing-rate contrast, not a missingness mechanism or causation; grouping can be inferred."
+    },
+    {
+      "columns": [
+        "y",
+        "label"
+      ],
+      "evidence": [
+        {
+          "finding": "pair-2"
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "pair-2-review",
+      "kind": "action",
+      "message": "Investigate collection differences across label before choosing a missing-value treatment for y.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "conditional_missingness",
+      "uncertainty": "A descriptive contrast does not establish the missingness mechanism."
+    },
+    {
+      "columns": [
+        "y",
+        "g"
+      ],
+      "evidence": [
+        {
+          "path": "bivariate.3.statistics",
+          "value": {
+            "grouping": "observed labels",
+            "groups": [
+              {
+                "missing": 4,
+                "n": 10,
+                "rate": 0.4,
+                "value": "A"
+              },
+              {
+                "missing": 4,
+                "n": 10,
+                "rate": 0.4,
+                "value": "B"
+              },
+              {
+                "missing": 1,
+                "n": 10,
+                "rate": 0.1,
+                "value": "C"
+              }
+            ],
+            "n": 30,
+            "spread": 0.3
+          }
+        }
+      ],
+      "gate": "2..20 groups, each n>=3, missing-rate spread>=0.30; first 20 grouping columns, target first then lexical",
+      "generator": "rule:quality-v1",
+      "id": "pair-3",
+      "kind": "observation",
+      "message": "Missingness in y varies across g groups by 30.0%.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "conditional_missingness",
+      "uncertainty": "Observed missing-rate contrast, not a missingness mechanism or causation; grouping can be inferred."
+    },
+    {
+      "columns": [
+        "y",
+        "g"
+      ],
+      "evidence": [
+        {
+          "finding": "pair-3"
+        }
+      ],
+      "generator": "rule:quality-v1",
+      "id": "pair-3-review",
+      "kind": "action",
+      "message": "Investigate collection differences across g before choosing a missing-value treatment for y.",
+      "provenance": {
+        "rule_version": 1,
+        "source_sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+      },
+      "rule": "conditional_missingness",
+      "uncertainty": "A descriptive contrast does not establish the missingness mechanism."
+    }
+  ],
+  "kind": "profile",
+  "missingness_patterns": {
+    "basis": "Canonical nulls only; exact row masks, not causal or within-group analysis.",
+    "chart": {
+      "data": [
+        {
+          "count": 21,
+          "label": "P1: Complete rows",
+          "share": 0.7
+        },
+        {
+          "count": 9,
+          "label": "P2: y",
+          "share": 0.3
+        }
+      ],
+      "kind": "bar",
+      "title": "Exact row missingness patterns",
+      "x_label": "Rows (count)",
+      "y_label": "Columns missing together"
+    },
+    "columns": [
+      "y"
+    ],
+    "omitted_columns": 0,
+    "omitted_patterns": 0,
+    "omitted_rows": 0,
+    "patterns": [
+      {
+        "count": 21,
+        "missing": [],
+        "share": 0.7
+      },
+      {
+        "count": 9,
+        "missing": [
+          "y"
+        ],
+        "share": 0.3
+      }
+    ],
+    "rows": 30
+  },
+  "overview": {
+    "columns": 3,
+    "duplicate_rows": 23,
+    "missing_cells": 9,
+    "rows": 30
+  },
+  "purpose": {
+    "fallback": "Reference, understanding, QA and validation; no general fitness verdict.",
+    "group_by": null,
+    "mode": "declared",
+    "question": null,
+    "target": "label"
+  },
+  "quality": {
+    "coverage": {
+      "eligible_missingness_candidates": 2,
+      "grouping_column_limit": 20,
+      "grouping_columns_excluded": [],
+      "grouping_columns_screened": [
+        "label",
+        "g",
+        "y"
+      ],
+      "near_duplicate_comparisons": 3,
+      "near_duplicate_limit": 2000,
+      "omitted_grouping_columns": 0,
+      "omitted_near_duplicate_candidates": 0,
+      "reported_missingness_candidates": 2
+    },
+    "missingness_tests": {
+      "correction": "Bonferroni",
+      "expected_count_rule": "Cochran: no expected cell below 1 and at most 20% of cells below 5",
+      "family_alpha": 0.01,
+      "max_groups": 20,
+      "method": "Pearson chi-square test of independence between a column's missing indicator and a screened grouping column",
+      "min_cramers_v": 0.15,
+      "min_group_size": 10,
+      "omitted_results": 0,
+      "per_test_alpha": null,
+      "reported": 0,
+      "results": [],
+      "role": "Observation only: never selects pairs, charts or actions; thresholds are disclosed, not a missingness mechanism.",
+      "skipped": {
+        "expected counts too small": 2
+      },
+      "tests": 0,
+      "unadjusted_below_0_05": 0
+    },
+    "rules": {
+      "co_missing": "identical nonempty missing-row masks",
+      "conditional_missingness": "2..20 groups, each n>=3, missing-rate spread>=0.30; first 20 grouping columns, target first then lexical",
+      "constant": "n>=2 nonmissing and exactly one distinct observed value; all-missing is not constant",
+      "dominant": "n>=5 nonmissing and top share>=0.95; constant n>=2 and distinct=1",
+      "dummy": "whole lexical test/dummy/sample label with optional numeric suffix",
+      "missingness_varies_with": "Pearson chi-square, missing indicator x group; 2..20 groups, each n>=10, Cochran expected counts; Bonferroni over tests run, family alpha 0.01; Cramer V>=0.15; observation only, never an action",
+      "placeholder": "literal na/null/none/unknown/n/a/n-a/tbd/?; possible codes, not null conversion",
+      "redundancy": "exact vectors; affine normalized numeric fingerprints to 1e-8; repeated-category partition recoding; near-copy row AND jointly-present agreement>=0.95 with n>=5 and >=5 jointly-present cells",
+      "sentinel": "n>=5; share<=0.2; -1 at minimum otherwise nonnegative, or 999/9999/99999 at maximum >=5x other median absolute magnitude (floor 1)",
+      "skew": "n>=8; absolute standardized third moment>=2 and mean/median displacement>=half IQR (relative fallback for zero IQR)",
+      "temporal_gap": ">=4 dates; modal positive day interval occurs>=2 and >=half intervals; gap>1.5x cadence"
+    },
+    "skew_gates": {
+      "y": {
+        "displacement_passed": false,
+        "displacement_ratio": 0.3571428571428571,
+        "marked": false,
+        "moment_passed": false,
+        "n": 21,
+        "reference": "IQR",
+        "skew": 0.269267557
+      }
+    },
+    "value_exclusions": {}
+  },
+  "report": {
+    "bin_rule": "sqrt(n) rounded up, capped at 10 (system default); whole-number columns: one bar per value up to 16 values; beyond that, the best 16-value range with a sparse tail (at most 5% of rows) in a callout, else up to 16 equal whole-value bars (system default)",
+    "bins": null,
+    "generator": "system default",
+    "omitted_sections": []
+  },
+  "row_structure": {
+    "blank_rows": {
+      "count": 0,
+      "positions": [],
+      "share": 0.0
+    },
+    "duplicate_rows": {
+      "count": 23,
+      "positions": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        10,
+        12,
+        13
+      ]
+    },
+    "example_limit": 10,
+    "interval_question": null,
+    "intervals": [],
+    "numeric_blank_rows": {
+      "count": 0,
+      "numeric_columns": [
+        "y"
+      ],
+      "positions": [],
+      "share": 0.0
+    },
+    "position_basis": "1-based data-row positions (header excluded)",
+    "repeated_keys": [],
+    "rules": {
+      "blank_rows": "every cell missing (connector blank) in the row",
+      "duplicate_rows": "row identical in every cell to an earlier row; positions are the later occurrences",
+      "duplicate_timestamps": "temporal column whose values carry a time of day, >=20 values and >=90% distinct; rows repeating an earlier value",
+      "interval": "declared intervals only; both cells strict ISO date or date-time (date-only read as midnight); duration=end-start in seconds",
+      "interval_question": ">=2 temporal columns and no declared interval",
+      "numeric_blank_rows": ">=2 inferred/declared numeric columns; row not wholly blank but missing in every numeric column",
+      "repeated_key": ">=10 distinct nonmissing values; modal group size k in 2..20; groups of size k cover >=90% of nonmissing rows; at most 3 keys, columns with an identical partition reported as the same grouping; within-key constant = one value (missing counts as a value) in every group of size >=2 and >=2 values between groups",
+      "temporal_fence": ">=20 dated values; calendar day ordinal below Q1-3xIQR or above Q3+3xIQR (inclusive quartiles), IQR>0. Day resolution: time of day is ignored, so same-day stragglers are not reported",
+      "temporal_period": ">=20 dated values; >=99% (and not all) fall in one calendar month, else one calendar year; values outside it reported. Day resolution: a straggler inside the dominant month/year is not reported"
+    },
+    "temporal": []
+  },
+  "samples": {
+    "columns": [
+      "g",
+      "y",
+      "label"
+    ],
+    "first": [
+      {
+        "position": 1,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "0",
+          "yes"
+        ]
+      },
+      {
+        "position": 2,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "0",
+          "yes"
+        ]
+      },
+      {
+        "position": 3,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "0",
+          "yes"
+        ]
+      },
+      {
+        "position": 4,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "0",
+          "yes"
+        ]
+      },
+      {
+        "position": 5,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "0",
+          "yes"
+        ]
+      },
+      {
+        "position": 6,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "0",
+          "yes"
+        ]
+      },
+      {
+        "position": 7,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 8,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 9,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 10,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 11,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "yes"
+        ]
+      },
+      {
+        "position": 12,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "yes"
+        ]
+      },
+      {
+        "position": 13,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "yes"
+        ]
+      },
+      {
+        "position": 14,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "yes"
+        ]
+      },
+      {
+        "position": 15,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 16,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 17,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 18,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 19,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "no"
+        ]
+      },
+      {
+        "position": 20,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "no"
+        ]
+      }
+    ],
+    "last": [
+      {
+        "position": 11,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "yes"
+        ]
+      },
+      {
+        "position": 12,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "yes"
+        ]
+      },
+      {
+        "position": 13,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "yes"
+        ]
+      },
+      {
+        "position": 14,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "yes"
+        ]
+      },
+      {
+        "position": 15,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 16,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 17,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 18,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 19,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "no"
+        ]
+      },
+      {
+        "position": 20,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "no"
+        ]
+      },
+      {
+        "position": 21,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 22,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 23,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 24,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 25,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 26,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 27,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 28,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 29,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 30,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "",
+          "yes"
+        ]
+      }
+    ],
+    "lexical_source": "original CSV cells",
+    "note": "Sample tables contain raw input values; windows can overlap; random rows are without replacement.",
+    "random": [
+      {
+        "position": 2,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "0",
+          "yes"
+        ]
+      },
+      {
+        "position": 3,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "0",
+          "yes"
+        ]
+      },
+      {
+        "position": 5,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "0",
+          "yes"
+        ]
+      },
+      {
+        "position": 7,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 9,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 10,
+        "truncated_cells": 0,
+        "values": [
+          "A",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 12,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "yes"
+        ]
+      },
+      {
+        "position": 13,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "yes"
+        ]
+      },
+      {
+        "position": 14,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "yes"
+        ]
+      },
+      {
+        "position": 16,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 17,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "",
+          "no"
+        ]
+      },
+      {
+        "position": 20,
+        "truncated_cells": 0,
+        "values": [
+          "B",
+          "1",
+          "no"
+        ]
+      },
+      {
+        "position": 21,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 22,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 23,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 24,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 25,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 26,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 28,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      },
+      {
+        "position": 29,
+        "truncated_cells": 0,
+        "values": [
+          "C",
+          "10",
+          "no"
+        ]
+      }
+    ],
+    "seed": 0,
+    "size": 20,
+    "text_limit": 120
+  },
+  "schema": {
+    "context": [],
+    "data_type": null,
+    "key": [],
+    "metric": null,
+    "mode": "wide",
+    "value": null
+  },
+  "schema_version": 2,
+  "selection": {
+    "budget": 5,
+    "excluded": [
+      {
+        "column": "label",
+        "reason": "target column"
+      }
+    ],
+    "grouping_policy": "Within-group summaries accompany budgeted category-bearing pairs; no extra grouping slot available/required.",
+    "ranked": [
+      {
+        "focus": 1,
+        "left": "y",
+        "measure": "Correlation ratio eta",
+        "method": "grouped_numeric",
+        "n": 21,
+        "rank": 1,
+        "right": "label",
+        "selected": true,
+        "strength": 0.8432828341,
+        "value": 0.8432828341
+      },
+      {
+        "focus": 1,
+        "left": "g",
+        "measure": "Cramer's V",
+        "method": "categorical_association",
+        "n": 30,
+        "rank": 2,
+        "right": "label",
+        "selected": true,
+        "strength": 0.4264014327,
+        "value": 0.4264014327
+      },
+      {
+        "focus": 1,
+        "left": "y",
+        "method": "missingness_by_group",
+        "n": 30,
+        "rank": 3,
+        "right": "label",
+        "selected": true,
+        "strength": 0.3301435407
+      },
+      {
+        "focus": 0,
+        "left": "y",
+        "method": "missingness_by_group",
+        "n": 30,
+        "rank": 4,
+        "right": "g",
+        "selected": true,
+        "strength": 0.3
+      }
+    ],
+    "ranking_rule": "Declared target/literal question-column focus, then descriptive strength (absolute r, correlation ratio eta, Cramer V, or missing-rate spread), complete-case n, then lexical pair/method ties; grouping reservation disclosed separately; unlike scores are priority heuristics, not inferential comparisons.",
+    "selected": [
+      [
+        "y",
+        "label"
+      ],
+      [
+        "g",
+        "label"
+      ],
+      [
+        "y",
+        "label"
+      ],
+      [
+        "y",
+        "g"
+      ]
+    ],
+    "target": "label"
+  },
+  "source": {
+    "connector": "csv",
+    "origin": "/home/claude/fathom/tests/fixtures/thresholds/target.csv",
+    "sha256": "37b628481b74fef86baff14c0d0f91a0daf61e6adbb6583d98505b868f0bd489"
+  },
+  "target_analysis": {
+    "charts": [
+      {
+        "data": [
+          {
+            "label": "0 to 2.5",
+            "n": 12,
+            "rates": {
+              "no": 0.1666666667,
+              "yes": 0.8333333333
+            }
+          },
+          {
+            "label": "2.5 to 5",
+            "n": 0,
+            "rates": {
+              "no": 0,
+              "yes": 0
+            }
+          },
+          {
+            "label": "5 to 7.5",
+            "n": 0,
+            "rates": {
+              "no": 0,
+              "yes": 0
+            }
+          },
+          {
+            "label": "7.5 to 10",
+            "n": 9,
+            "rates": {
+              "no": 1.0,
+              "yes": 0.0
+            }
+          }
+        ],
+        "kind": "rates",
+        "levels": [
+          "no",
+          "yes"
+        ],
+        "n": 21,
+        "note": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation.",
+        "plotted": 21,
+        "title": "Target: y × label",
+        "total_rows": 30,
+        "x_label": "Target category share among complete cases",
+        "y_label": "y (four equal-width bins)"
+      },
+      {
+        "data": [
+          {
+            "label": "A",
+            "n": 10,
+            "rates": {
+              "no": 0.4,
+              "yes": 0.6
+            }
+          },
+          {
+            "label": "B",
+            "n": 10,
+            "rates": {
+              "no": 0.6,
+              "yes": 0.4
+            }
+          },
+          {
+            "label": "C",
+            "n": 10,
+            "rates": {
+              "no": 0.9,
+              "yes": 0.1
+            }
+          }
+        ],
+        "kind": "rates",
+        "levels": [
+          "no",
+          "yes"
+        ],
+        "n": 30,
+        "note": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation.",
+        "plotted": 30,
+        "title": "Target: g × label",
+        "total_rows": 30,
+        "x_label": "Target category share among complete cases",
+        "y_label": "g"
+      }
+    ],
+    "excluded": [
+      {
+        "column": "label",
+        "reason": "target column"
+      }
+    ],
+    "grouping_policy": "Within-group summaries accompany budgeted category-bearing pairs; no extra grouping slot available/required.",
+    "groups": [
+      {
+        "group_column": "label",
+        "group_missing": 0,
+        "groups": [
+          {
+            "contrasts": [
+              {
+                "basis": "gap >= overall population SD",
+                "group": 8.3636363636,
+                "measure": "mean",
+                "rest": 0.4
+              },
+              {
+                "basis": "absolute gap >=30 percentage points",
+                "group": 0.4210526316,
+                "measure": "missing share",
+                "rest": 0.0909090909
+              }
+            ],
+            "gates": [
+              {
+                "gap": 7.9636363636,
+                "marked": true,
+                "measure": "mean",
+                "status": "computed",
+                "threshold": 4.7164497198
+              },
+              {
+                "gap": 0.3301435407,
+                "marked": true,
+                "measure": "missing share",
+                "status": "computed",
+                "threshold": 0.3
+              }
+            ],
+            "missing": 8,
+            "missing_share": 0.4210526316,
+            "n": 19,
+            "rest_n": 11,
+            "rest_valid": 10,
+            "share": 0.6333333333,
+            "small": false,
+            "statistics": {
+              "max": 10.0,
+              "mean": 8.3636363636,
+              "median": 10.0,
+              "min": 1.0
+            },
+            "valid": 11,
+            "value": "no"
+          },
+          {
+            "contrasts": [
+              {
+                "basis": "gap >= overall population SD",
+                "group": 0.4,
+                "measure": "mean",
+                "rest": 8.3636363636
+              },
+              {
+                "basis": "absolute gap >=30 percentage points",
+                "group": 0.0909090909,
+                "measure": "missing share",
+                "rest": 0.4210526316
+              }
+            ],
+            "gates": [
+              {
+                "gap": 7.9636363636,
+                "marked": true,
+                "measure": "mean",
+                "status": "computed",
+                "threshold": 4.7164497198
+              },
+              {
+                "gap": 0.3301435407,
+                "marked": true,
+                "measure": "missing share",
+                "status": "computed",
+                "threshold": 0.3
+              }
+            ],
+            "missing": 1,
+            "missing_share": 0.0909090909,
+            "n": 11,
+            "rest_n": 19,
+            "rest_valid": 11,
+            "share": 0.3666666667,
+            "small": false,
+            "statistics": {
+              "max": 1.0,
+              "mean": 0.4,
+              "median": 0.0,
+              "min": 0.0
+            },
+            "valid": 10,
+            "value": "yes"
+          }
+        ],
+        "share_denominator": 30,
+        "value_column": "y",
+        "value_type": "numeric"
+      },
+      {
+        "group_column": "label",
+        "group_missing": 0,
+        "groups": [
+          {
+            "contrasts": [
+              {
+                "basis": "absolute gap >=30 percentage points",
+                "group": 0.2105263158,
+                "measure": "rate: A",
+                "rest": 0.5454545455
+              },
+              {
+                "basis": "absolute gap >=30 percentage points",
+                "group": 0.4736842105,
+                "measure": "rate: C",
+                "rest": 0.0909090909
+              }
+            ],
+            "gates": [
+              {
+                "gap": 0.3349282297,
+                "marked": true,
+                "measure": "rate: A",
+                "status": "computed",
+                "threshold": 0.3
+              },
+              {
+                "gap": 0.04784689,
+                "marked": false,
+                "measure": "rate: B",
+                "status": "computed",
+                "threshold": 0.3
+              },
+              {
+                "gap": 0.3827751196,
+                "marked": true,
+                "measure": "rate: C",
+                "status": "computed",
+                "threshold": 0.3
+              },
+              {
+                "gap": 0.0,
+                "marked": false,
+                "measure": "missing share",
+                "status": "computed",
+                "threshold": 0.3
+              }
+            ],
+            "missing": 0,
+            "missing_share": 0.0,
+            "n": 19,
+            "rest_n": 11,
+            "rest_valid": 11,
+            "share": 0.6333333333,
+            "small": false,
+            "statistics": {
+              "rates": [
+                {
+                  "count": 4,
+                  "share": 0.2105263158,
+                  "value": "A"
+                },
+                {
+                  "count": 6,
+                  "share": 0.3157894737,
+                  "value": "B"
+                },
+                {
+                  "count": 9,
+                  "share": 0.4736842105,
+                  "value": "C"
+                }
+              ]
+            },
+            "valid": 19,
+            "value": "no"
+          },
+          {
+            "contrasts": [
+              {
+                "basis": "absolute gap >=30 percentage points",
+                "group": 0.5454545455,
+                "measure": "rate: A",
+                "rest": 0.2105263158
+              },
+              {
+                "basis": "absolute gap >=30 percentage points",
+                "group": 0.0909090909,
+                "measure": "rate: C",
+                "rest": 0.4736842105
+              }
+            ],
+            "gates": [
+              {
+                "gap": 0.3349282297,
+                "marked": true,
+                "measure": "rate: A",
+                "status": "computed",
+                "threshold": 0.3
+              },
+              {
+                "gap": 0.04784689,
+                "marked": false,
+                "measure": "rate: B",
+                "status": "computed",
+                "threshold": 0.3
+              },
+              {
+                "gap": 0.3827751196,
+                "marked": true,
+                "measure": "rate: C",
+                "status": "computed",
+                "threshold": 0.3
+              },
+              {
+                "gap": 0.0,
+                "marked": false,
+                "measure": "missing share",
+                "status": "computed",
+                "threshold": 0.3
+              }
+            ],
+            "missing": 0,
+            "missing_share": 0.0,
+            "n": 11,
+            "rest_n": 19,
+            "rest_valid": 19,
+            "share": 0.3666666667,
+            "small": false,
+            "statistics": {
+              "rates": [
+                {
+                  "count": 6,
+                  "share": 0.5454545455,
+                  "value": "A"
+                },
+                {
+                  "count": 4,
+                  "share": 0.3636363636,
+                  "value": "B"
+                },
+                {
+                  "count": 1,
+                  "share": 0.0909090909,
+                  "value": "C"
+                }
+              ]
+            },
+            "valid": 11,
+            "value": "yes"
+          }
+        ],
+        "share_denominator": 30,
+        "value_column": "g",
+        "value_type": "categorical"
+      }
+    ],
+    "ranked": [
+      {
+        "column": "y",
+        "measure": "Correlation ratio eta",
+        "n": 21,
+        "rank": 1,
+        "selected": true,
+        "strength": 0.8432828341,
+        "value": 0.8432828341
+      },
+      {
+        "column": "g",
+        "measure": "Cramer's V",
+        "n": 30,
+        "rank": 2,
+        "selected": true,
+        "strength": 0.4264014327,
+        "value": 0.4264014327
+      }
+    ],
+    "reason": "Target declared; detailed relationships share pair_budget.",
+    "status": "active",
+    "target": "label",
+    "warning": "Descriptive complete-case association, not causation. Types/meanings may be inferred. Unlike measures are priority heuristics, not interchangeable effect sizes; sparse/small groups can inflate apparent association. Unmarked leakage cannot be inferred reliably from correlation."
+  },
+  "time_series": {
+    "declared": [],
+    "dependencies": {},
+    "question": null,
+    "rules": {
+      "amplitude": "quantiles (inclusive) of non-zero period values; CV2 = (population sd / mean)^2 of non-zero values",
+      "auto": "auto = every granularity at or coarser than the timestamps' resolution (hour needs a time of day) with 2..100,000 periods in span",
+      "by": "by: the top N groups by row count (default 5, ties by value); other groups and rows with a missing key are counted, not analysed; each group's span runs from its own first to its own last timestamp",
+      "cycle": "present when a dominant ACF lag >= 2 (supported local peak above the per-lag band) also exceeds the family-wise band",
+      "duration": "run lengths in periods of consecutive zero and consecutive non-zero periods; a missing period ends a run",
+      "frequency": "zero share = zero periods / observed periods; inter-event interval = periods from one non-zero period to the next with no missing period between them (mean is the ADI alias); intervals that span a missing period are counted separately and excluded",
+      "missingness": "valid pairs are counted per lag; a lag with fewer than max(10, n/4) valid pairs is not estimable (distinct from an estimate near 0) and never counts toward present or absent; with missing periods the bands use the per-lag valid pair count, n_k = pairs at lag k (complete series: n_k = n); PACF stops at the first non-estimable lag; supported = estimable and lag <= n/4",
+      "observation": "value series: a period with no row (or only rows without a parsed value) is a missing observation, a period whose values sum to 0 is a zero; event series: a period with no row has no recorded event (0 counted), and the table cannot say whether the process was observed then",
+      "regularise": "periods run from the floor of the first to the floor of the last parsed timestamp; value series sum parsed values per period, event series count rows per period; week = ISO week starting Monday",
+      "reliability": "n < 30 observed periods: insufficient (applies to every signal, including zero periods and bursts); zero variance: undefined; lag > n/4: poorly supported",
+      "signal": "present when |r_k| exceeds the family-wise band z(1-0.025/L)/sqrt(n_k) at any supported lag (Bonferroni over the L supported lags of this one correlogram; not adjusted across granularities, groups or values vs occurrence); absent = not detected under this rule, not evidence of absence; insufficient evidence under the reliability rule",
+      "spectral": "periodogram peak (scipy.signal.periodogram, mean removed) on gap-free series only; requires the stats extra",
+      "wavelength": "ACF r_k = sum over pairs observed at t and t+k of (x_t-m)(x_t+k-m) / sum over observed (x_t-m)^2; PACF by Durbin-Levinson; per-lag 95% band +/-1.96/sqrt(n); dominant lag = supported local ACF peak above the band"
+    },
+    "series": []
+  },
+  "working_record": {
+    "decisions": [],
+    "generating_process": null,
+    "generator": "human",
+    "missingness_mechanism": null,
+    "row_unit": null
+  }
+}

@@ -271,7 +271,7 @@ def pdf_bytes(d,report=None):
     if d['kind']=='profile':
         heading('Relations')
         story.append(p(d['selection'].get('ranking_rule','Ranking not recorded.')))
-        ta=d.get('target_analysis');story.append(p(ta['reason']+' '+ta['grouping_policy']+' '+ta['warning'] if ta else 'Target analysis unavailable in legacy artifact.'))
+        ta=d.get('target_analysis');story.append(p(ta['reason']+' '+ta['grouping_policy']+(' '+ta['contrast_rule'] if ta.get('contrast_rule') else '')+' '+ta['warning'] if ta else 'Target analysis unavailable in legacy artifact.'))
         for t in target_tables(d):
             story.append(p(t['caption'],'Heading3'));table([t['headers'],*t['rows']],[90,35,40,55,170,100] if len(t['headers'])==6 else [490/len(t['headers'])]*len(t['headers']),t['numeric'])
         if ta:
