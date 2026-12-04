@@ -1,6 +1,7 @@
 """FR04 item 8: read a written zone; otherwise suggest one from named provenance, never apply it."""
 import csv
 import io
+import json
 
 from fathom.renderers import render_html, render_markdown
 from fathom.models import ProfilingResult
@@ -79,4 +80,41 @@ def test_output_is_byte_identical_across_runs(make_profile):
     text = csv_text(['at', 'tz'], [[s, 'Europe/Berlin'] for s in STAMPS])
     a = make_profile(text, {'context': {'source': 'UTC'}}).document
     b = make_profile(text, {'context': {'source': 'UTC'}}).document
-    assert zone_findings(a) == zone_findings(b)
+    assert json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
+
+
+def test_suggestion_leaves_temporal_statistics_unchanged(make_profile):
+    text = csv_text(['at'], [[s] for s in STAMPS])
+    plain = make_profile(text).document
+    told = make_profile(text, {'context': {'source': 'America/Chicago'}}).document
+    col = lambda d: next(c for c in d['columns'] if c['name'] == 'at')
+    a, b = col(plain)['univariate']['statistics'], col(told)['univariate']['statistics']
+    assert b['intraday'].pop('zone_suggestion')['zone'] == 'America/Chicago'
+    assert a == b and col(plain)['univariate']['charts'] == col(told)['univariate']['charts']
+
+
+def test_mixed_written_and_naive_clocks_get_no_suggestion(make_profile):
+    rows = [[s + ('+01:00' if i % 2 else '')] for i, s in enumerate(STAMPS)]
+    doc = make_profile(csv_text(['at'], rows), {'context': {'source': 'Europe/Berlin'}}).document
+    assert not zone_findings(doc) and 'zone_suggestion' not in intraday(doc)
+    assert any(f.get('rule') == 'temporal_clock_bases' for f in doc['findings'])
+
+
+def test_z_suffix_is_read_and_time_only_naive_clocks_get_a_suggestion(make_profile):
+    zulu = make_profile(csv_text(['at'], [[s.replace(' ', 'T') + 'Z'] for s in STAMPS]), {'context': {'source': 'UTC'}}).document
+    assert not zone_findings(zulu) and [b['basis'] for b in intraday(zulu)['bases']] == ['+00:00']
+    times = make_profile(csv_text(['at'], [['0%d:15' % h] for h in range(1, 8)]), {'context': {'source': 'Asia/Tokyo'}}).document
+    [f] = [f for f in zone_findings(times) if f['kind'] == 'question']
+    assert 'Suggested zone: Asia/Tokyo' in f['message'] and 'not checked against a zone database' in f['message']
+
+
+def test_repeated_evidence_missing_cells_and_token_boundaries(make_profile):
+    # The same zone in the source twice and in a column with blanks: one suggestion, both sources listed once.
+    rows = [[s, '' if i % 3 == 0 else 'Europe/Berlin'] for i, s in enumerate(STAMPS)]
+    doc = make_profile(csv_text(['at', 'tz'], rows), {'context': {'source': 'Europe/Berlin clocks; Europe/Berlin office'}}).document
+    z = intraday(doc)['zone_suggestion']
+    assert z['zone'] == 'Europe/Berlin' and z['candidates'] == [{'zone': 'Europe/Berlin', 'from': 'context.source'}, {'zone': 'Europe/Berlin', 'from': 'column tz'}]
+    # Malformed or embedded tokens are not names.
+    for source in ('Europe/', 'xEurope/Berlin', 'Europe/Berlin/x/y', 'UTC+1', 'path/Europe/Berlin', 'Mars/Olympus'):
+        bad = make_profile(csv_text(['at'], [[s] for s in STAMPS]), {'context': {'source': source}}).document
+        assert not zone_findings(bad), source

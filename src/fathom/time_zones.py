@@ -10,11 +10,14 @@ import re
 AREAS = ('Africa', 'America', 'Antarctica', 'Arctic', 'Asia', 'Atlantic', 'Australia', 'Europe', 'Indian', 'Pacific', 'Etc')
 NAME = r'(?:(?:' + '|'.join(AREAS) + r')/[A-Za-z][A-Za-z0-9_+\-]*(?:/[A-Za-z][A-Za-z0-9_+\-]*)?|UTC)'
 WHOLE = re.compile(r'\A' + NAME + r'\Z')
-INSIDE = re.compile(r'(?<![A-Za-z0-9_/])' + NAME + r'(?![A-Za-z0-9_/])')
+INSIDE = re.compile(r'(?<![A-Za-z0-9_/])' + NAME + r'(?![A-Za-z0-9_/]|[+-]\d)')
 
 
 def zone_columns(columns, raw_rows):
-    """Columns whose nonmissing values all name one zone: {column name: zone}."""
+    """Columns whose nonmissing values all name one zone: {column name: zone}.
+
+    A column naming several zones is per-row evidence; reporting it per row is not in this slice.
+    """
     found = {}
     for i, col in enumerate(columns):
         if col.get('effective_type') in {'numeric', 'latitude', 'longitude', 'temporal'}:
