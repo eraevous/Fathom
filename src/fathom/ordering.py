@@ -4,6 +4,7 @@ A run of digits inside a label sorts as one whole number, so ``test_21`` comes b
 Identifier-like columns keep plain text order: their digits are codes, not quantities.
 """
 import re
+import unicodedata
 
 _RUN = re.compile(r"(\d+)")
 
@@ -13,11 +14,17 @@ def natural_key(value):
 
     A digit run compares by its length without leading zeros, then by its digits: the same order as
     its integer value, with no int() conversion, so a run of any length can't hit Python's
-    integer-string limit.
+    integer-string limit. ``\\d`` matches any Unicode decimal digit, so each is read as its ASCII
+    value first (``٠٢`` is 2).
     """
     text = str(value)
     parts = _RUN.split(text)
-    return [(0, len(p.lstrip("0")), p.lstrip("0")) if i % 2 else (1, 0, p) for i, p in enumerate(parts)], text
+    return [_number(p) if i % 2 else (1, 0, p) for i, p in enumerate(parts)], text
+
+
+def _number(run):
+    digits = "".join(str(unicodedata.decimal(c)) for c in run).lstrip("0")
+    return (0, len(digits), digits)
 
 
 def level_key(identifier=False):
