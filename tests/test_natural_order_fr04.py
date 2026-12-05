@@ -183,3 +183,12 @@ def test_a_very_long_digit_run_sorts_without_int_conversion(tmp_path):
     data = write(tmp_path, ["label"], [[long], ["test_21"], ["test_21"], ["test_102"]])
     col = profile(data).document["columns"][0]
     assert [f["value"] for f in col["frequencies"]] == ["test_21", "test_102", long]
+
+
+def test_unicode_decimal_digits_compare_by_value(tmp_path):
+    """Codex on #94 (7a31cd1): a run of non-ASCII decimal digits compared as raw characters."""
+    assert sorted(["test_3", "test_٠٢", "test_١٠"], key=natural_key) == ["test_٠٢", "test_3", "test_١٠"]
+    assert sorted(["x_１０", "x_9"], key=natural_key) == ["x_9", "x_１０"]  # fullwidth 10 after 9
+    data = write(tmp_path, ["batch"], [["test_3"], ["test_٠٢"]])
+    col = profile(data).document["columns"][0]
+    assert [f["value"] for f in col["frequencies"]] == ["test_٠٢", "test_3"]
