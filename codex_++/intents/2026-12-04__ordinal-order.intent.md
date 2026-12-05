@@ -14,7 +14,9 @@ Source: Zach, 2026-12-02, read back and confirmed "Yes, send it" (`docs/decision
   declaration doesn't list come after, in the column's usual order (item 3's natural order, or plain
   text for identifier-like columns). `column_level_key(column)` reads it off a profiled column.
 - Used at the label-order sites item 3 already touched: profile frequencies, most/least common,
-  rare levels and the bar chart (count ties), A2 conditioning levels, T1/T2 class lists.
+  rare levels and the bar chart (count ties), A2 conditioning levels, T1/T2 class lists, and (from
+  Codex's P2 on 87e7958, 2026-12-05) target-analysis group lists, rate levels, grouped-numeric pair
+  groups and the rates and group-box charts (`target.levels_in_order`).
 - A profiled column carries `order: {value, generator: "human"}` **only when declared**, so
   profiles without a declaration are unchanged.
 

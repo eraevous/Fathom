@@ -163,3 +163,35 @@ def test_t2_lists_with_several_classes_follow_declared_order(tmp_path):
     plain = {x["id"]: x for x in profile(write(tmp_path, ["x", "grade", "fold"], rows, "p.csv"), cfg).document["diagnostics"]["results"]}["T2"]
     assert plain["missing_from_evaluation"] == ["a_tr", "z_tr"] and plain["missing_from_train"] == ["b_ev", "y_ev"]
     assert plain["train"]["under_minimum"] == ["a_tr", "z_tr"] and plain["evaluation"]["under_minimum"] == ["b_ev", "mid", "top", "y_ev"]
+
+
+def test_target_summaries_and_charts_follow_declared_order(tmp_path):
+    """Codex on #95 (87e7958): target-analysis group lists, rate levels and charts ignored the declaration.
+    The declared order is contrary to both alphabetical and natural order; 'none' is undeclared."""
+    levels = ["low", "medium", "high", "none"]
+    rows = [[levels[i % 4], str(i % 5 + 3 * (i % 4)), ["b_2", "b_10", "b_1"][i % 3]] for i in range(96)]
+    data = write(tmp_path, ["grade", "y", "lab"], rows)
+    cols = {"grade": {"order": ORDER}, "lab": {"order": ["b_10", "b_2", "b_1"]}}
+    expected = ORDER + ["none"]
+
+    numeric = profile(data, {"target": "y", "columns": cols}).document["target_analysis"]
+    summary = next(s for s in numeric["groups"] if s["group_column"] == "grade")
+    assert [g["value"] for g in summary["groups"]] == expected
+    box = next(c for c in numeric["charts"] if c["kind"] == "group_box" and c["data"][0]["label"] in levels)
+    assert [g["label"] for g in box["data"]] == expected
+
+    categorical = profile(data, {"target": "lab", "columns": cols}).document["target_analysis"]
+    by_lab = next(s for s in categorical["groups"] if s["group_column"] == "lab" and s["value_column"] == "grade")
+    assert [g["value"] for g in by_lab["groups"]] == ["b_10", "b_2", "b_1"]
+    assert [r["value"] for r in by_lab["groups"][0]["statistics"]["rates"]] == expected
+    chart = next(c for c in categorical["charts"] if c["kind"] == "rates" and c["data"][0]["label"] in levels)
+    assert [g["label"] for g in chart["data"]] == expected
+    assert chart["levels"] == ["b_10", "b_2", "b_1"]
+
+    # Decoy: without declarations, the same outputs keep their prior order (alphabetical / natural).
+    plain = profile(data, {"target": "y"}).document["target_analysis"]
+    summary = next(s for s in plain["groups"] if s["group_column"] == "grade")
+    assert [g["value"] for g in summary["groups"]] == ["high", "low", "medium", "none"]
+    plain = profile(data, {"target": "lab"}).document["target_analysis"]
+    chart = next(c for c in plain["charts"] if c["kind"] == "rates" and c["data"][0]["label"] in levels)
+    assert chart["levels"] == ["b_1", "b_2", "b_10"]

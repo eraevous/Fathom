@@ -8,6 +8,7 @@ from .parsing import finite_number
 from .quality import copy_evidence
 from .univariate import percentile, safe, coefficient
 from .presentation import formatted
+from .ordering import column_level_key
 
 NUMERIC={'numeric','latitude','longitude'}
 CATEGORY={'categorical','boolean'}
@@ -19,6 +20,12 @@ def cell(value,typ):
     if typ in NUMERIC:return finite_number(value)
     if typ=='boolean':return value.casefold() if value.casefold() in {'true','false'} else None
     return value
+
+
+def levels_in_order(values,col):
+    """A column's distinct levels in reader order (FR04 items 2 and 3): a declared order first, then
+    natural order, or plain text if identifier-like."""
+    return sorted(set(values),key=column_level_key(col))
 
 
 def association(a,b,cases):
@@ -85,7 +92,7 @@ def target_candidates(rows,columns,cfg,quality):
                 g,v=cell(row[gi],columns[gi]['effective_type']),cell(row[ni],columns[ni]['effective_type'])
                 if g is not None and v is not None:groups[g].append(v)
             stats={'n':len(cases),'group_column':columns[gi]['name'],'numeric_column':columns[ni]['name'],
-                   'groups':[{'value':g,'n':len(v),'mean':safe(statistics.mean(v))} for g,v in sorted(groups.items())],'eta':measure['value']}
+                   'groups':[{'value':g,'n':len(groups[g]),'mean':safe(statistics.mean(groups[g]))} for g in levels_in_order(groups,columns[gi])],'eta':measure['value']}
         else:method='categorical_association';stats={'n':len(cases),'cramers_v':measure['value']}
         pairs.append({'left':name,'right':target,'method':method,'statistics':stats,'association':measure,
                       'generator':'rule:target-v1','semantics':'human-declared' if c['override'] and tc['override'] else 'inferred','uncertainty':WARNING+(' Optional Pearson p-values assume independent paired observations and a suitable null model; the table cannot establish these assumptions.' if method=='pearson' else '')})
@@ -101,9 +108,10 @@ def summarize_groups(rows,columns,gi,vi):
     allvalues=[v for values in groups.values() for v in values if v is not None]
     scale=max((abs(v) for v in allvalues),default=1) or 1 if vt in NUMERIC else 1
     sd=statistics.pstdev([v/scale for v in allvalues]) if vt in NUMERIC and allvalues else 0
-    levels=sorted(set(allvalues)) if vt in CATEGORY else []
+    levels=levels_in_order(allvalues,vc) if vt in CATEGORY else []
     result=[]
-    for g,values in sorted(groups.items()):
+    for g in levels_in_order(groups,gc):
+        values=groups[g]
         nums=[v for v in values if v is not None];rest=[v for key,vs in groups.items() if key!=g for v in vs];rv=[v for v in rest if v is not None]
         n=len(values);valid=len(nums);item={'value':g,'n':n,'share':safe(n/len(rows)) if rows else None,'valid':valid,'missing':n-valid,'missing_share':safe((n-valid)/n),'small':valid<5,'statistics':{},'contrasts':[],'rest_n':len(rest),'rest_valid':len(rv),'gates':[]}
         if vt in NUMERIC and nums:
@@ -154,7 +162,7 @@ def relationship_chart(rows,columns,pair):
         chosen=eligible if len(eligible)<=200 else [eligible[round(i*(len(eligible)-1)/199)] for i in range(200)]
         return {**base,'kind':'scatter','points':[{'x':x,'y':y} for x,y in chosen],'x_label':axis_label(xcol,xl),'y_label':axis_label(ycol,yl),'x_scale':'log10' if xl else 'linear','y_scale':'log10' if yl else 'linear','omitted_nonpositive':n-len(eligible),'omitted_points':max(0,len(eligible)-200),'plotted':len(chosen)} if chosen else None
     if b in CATEGORY:
-        levels=sorted(set(y for _,y in complete));groups=[]
+        levels=levels_in_order((y for _,y in complete),ycol);groups=[]
         if a in NUMERIC:
             xs=[x for x,_ in complete];lo,hi=min(xs),max(xs);scale=max(abs(lo),abs(hi),1);span=hi/scale-lo/scale
             for k in range(4):
@@ -162,11 +170,11 @@ def relationship_chart(rows,columns,pair):
                 low=(lo/scale+span*k/4)*scale;high=(lo/scale+span*(k+1)/4)*scale
                 groups.append({'label':formatted(low)+' to '+formatted(high),'n':len(values),'rates':{v:safe(values.count(v)/len(values)) if values else 0 for v in levels}})
         else:
-            for g in sorted(set(x for x,_ in complete)):
+            for g in levels_in_order((x for x,_ in complete),xcol):
                 values=[y for x,y in complete if x==g];groups.append({'label':g,'n':len(values),'rates':{v:safe(values.count(v)/len(values)) for v in levels}})
         return {**base,'kind':'rates','data':groups,'levels':levels,'x_label':'Target category share among complete cases','y_label':pair['left']+(' (four equal-width bins)' if a in NUMERIC else ''),'plotted':n}
     groups=[];log=has_log(ycol)
-    for g in sorted(set(x for x,_ in complete)):
+    for g in levels_in_order((x for x,_ in complete),xcol):
         raw=[y for x,y in complete if x==g];values=[v for v in raw if not log or v>0]
         groups.append({'label':g,'n':len(values),'excluded_nonpositive':len(raw)-len(values),'box':{k:geometry_percentile(values,p) for k,p in [('min',0),('q1',25),('median',50),('q3',75),('max',100)]} if values else None})
     return {**base,'kind':'group_box','data':groups,'x_label':axis_label(ycol,log),'y_label':pair['left'],'x_scale':'log10' if log else 'linear','omitted_nonpositive':sum(y<=0 for _,y in complete) if log else 0,'plotted':sum(y>0 for _,y in complete) if log else n}
