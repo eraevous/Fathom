@@ -32,7 +32,7 @@ CONTROLLED_KEYS = (*TEXT_KEYS, "target", *INT_KNOBS, "sections", "intervals", "t
 KEY_ORDER = ["title", "description", "question", "row_unit", "generating_process", "missingness_mechanism",
              "target", "group_by", "pair_budget", "sample_rows", "sample_seed", "sample_text_limit",
              "bins", "sections", "intervals", "time_series", "columns"]
-COLUMN_KEY_ORDER = ["type", "date_format", "frame_rate", "exclude_from_target", "role", "units", "meaning"]
+COLUMN_KEY_ORDER = ["type", "date_format", "frame_rate", "exclude_from_target", "role", "units", "meaning", "order"]
 NESTED_KEY_ORDER = ["start", "end", "time", "value", "by", "granularities", "max_lag", "top_n"]
 RESERVED = {"y", "yes", "n", "no", "true", "false", "on", "off", "null", "~"}
 SUGGEST_SHARE = 0.8

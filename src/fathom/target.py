@@ -8,8 +8,7 @@ from .parsing import finite_number
 from .quality import copy_evidence
 from .univariate import percentile, safe, coefficient
 from .presentation import formatted
-from .identifiers import is_identifier
-from .ordering import level_key
+from .ordering import column_level_key
 
 NUMERIC={'numeric','latitude','longitude'}
 CATEGORY={'categorical','boolean'}
@@ -24,8 +23,9 @@ def cell(value,typ):
 
 
 def levels_in_order(values,col):
-    """A column's distinct levels in reader order (FR04 item 3): natural, or plain text if identifier-like."""
-    return sorted(set(values),key=level_key(is_identifier(col)))
+    """A column's distinct levels in reader order (FR04 items 2 and 3): a declared order first, then
+    natural order, or plain text if identifier-like."""
+    return sorted(set(values),key=column_level_key(col))
 
 
 def association(a,b,cases):
