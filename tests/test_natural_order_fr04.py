@@ -192,3 +192,23 @@ def test_unicode_decimal_digits_compare_by_value(tmp_path):
     data = write(tmp_path, ["batch"], [["test_3"], ["test_٠٢"]])
     col = profile(data).document["columns"][0]
     assert [f["value"] for f in col["frequencies"]] == ["test_٠٢", "test_3"]
+
+
+def test_numeric_predictor_rates_chart_and_unicode_leading_zeros(tmp_path):
+    """API Kate (8ba36c1d60bb): the numeric-predictor rates chart (binned x, categorical target) and its
+    rate keys follow natural order; a non-ASCII leading zero ties on value and the raw label decides."""
+    ta = profile(_target_fixture(tmp_path), {"target": "lab"}).document["target_analysis"]
+    binned = next(c for c in ta["charts"] if c["kind"] == "rates" and " to " in c["data"][0]["label"])
+    assert binned["levels"] == ["k_1", "k_2", "k_10"]
+    assert all(list(g["rates"]) == ["k_1", "k_2", "k_10"] for g in binned["data"])
+    two, zero_two = "a_2", "a_٠٢"
+    assert natural_key(two)[0] == natural_key(zero_two)[0]
+    assert sorted([zero_two, two, "a_۱"], key=natural_key) == ["a_۱", two, zero_two]
+
+
+def test_long_run_label_keeps_count_priority(tmp_path):
+    """Decoy for count priority: the most frequent label sorts last by value but still leads."""
+    long = "test_" + "1" * 4301
+    data = write(tmp_path, ["label"], [[long]] * 3 + [["test_21"], ["test_102"]])
+    col = profile(data).document["columns"][0]
+    assert [f["value"] for f in col["frequencies"]] == [long, "test_21", "test_102"]
