@@ -195,3 +195,36 @@ def test_target_summaries_and_charts_follow_declared_order(tmp_path):
     plain = profile(data, {"target": "lab"}).document["target_analysis"]
     chart = next(c for c in plain["charts"] if c["kind"] == "rates" and c["data"][0]["label"] in levels)
     assert chart["levels"] == ["b_1", "b_2", "b_10"]
+
+
+def test_declared_order_in_pair_groups_binned_rates_chart_and_several_undeclared(tmp_path):
+    """API Kate (8ba36c1d60bb): grouped-numeric pair groups and the numeric-predictor rates chart follow
+    a declared order; several undeclared values, met in contrary order, follow it deterministically."""
+    levels = ["zz_2", "high", "zz_10", "low", "aa", "medium"]  # input order contrary to the fallback
+    rows = [[levels[i % 6], str(i % 7 + 2 * (i % 6)), ["b_2", "b_10", "b_1"][i % 3]] for i in range(144)]
+    data = write(tmp_path, ["grade", "y", "lab"], rows)
+    cols = {"grade": {"order": ORDER}, "lab": {"order": ["b_10", "b_2", "b_1"]}}
+    expected = ORDER + ["aa", "zz_2", "zz_10"]  # undeclared after, in natural order
+
+    doc = profile(data, {"target": "y", "columns": cols}).document
+    found = []
+
+    def walk(x):
+        if isinstance(x, dict):
+            st = x.get("statistics")
+            if x.get("method") == "grouped_numeric" and isinstance(st, dict) and st.get("group_column") == "grade":
+                found.append(st)
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(doc)
+    assert found and all([g["value"] for g in st["groups"]] == expected for st in found)
+    summary = next(s for s in doc["target_analysis"]["groups"] if s["group_column"] == "grade")
+    assert [g["value"] for g in summary["groups"]] == expected
+
+    ta = profile(data, {"target": "lab", "columns": cols}).document["target_analysis"]
+    binned = next(c for c in ta["charts"] if c["kind"] == "rates" and " to " in c["data"][0]["label"])
+    assert binned["levels"] == ["b_10", "b_2", "b_1"]
+    assert all(list(g["rates"]) == ["b_10", "b_2", "b_1"] for g in binned["data"])
