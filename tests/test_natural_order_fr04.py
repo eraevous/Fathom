@@ -118,3 +118,68 @@ def test_t1_t2_class_lists_natural_for_labels_text_for_identifier_targets(tmp_pa
     assert [c["class"] for c in ident["T1"]["classes"]] == ["c_1", "c_10", "c_2", "c_30", "c_4"]
     assert ident["T1"]["under_minimum"] == ["c_30", "c_4"]
     assert [c["class"] for c in ident["T2"]["train"]["classes"]][:3] == ["c_1", "c_10", "c_2"]
+
+
+def _target_fixture(tmp_path, names=("batch", "y", "lab")):
+    rows = [[g, str(i % 5 + (10 if g == "test_102" else 0)), lab]
+            for i, (g, lab) in enumerate([("test_3", "k_2"), ("test_21", "k_10"), ("test_102", "k_1")] * 8)]
+    return write(tmp_path, list(names), rows)
+
+
+def _pairs(doc):
+    found = []
+    def walk(x):
+        if isinstance(x, dict):
+            if x.get("method") == "grouped_numeric" and isinstance(x.get("statistics"), dict) and "group_column" in x["statistics"]:
+                found.append(x)
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(doc)
+    return found
+
+
+def test_target_analysis_groups_levels_and_charts_use_natural_order(tmp_path):
+    """Codex on #94 (9fa422c): target summaries and charts still sorted levels as plain text."""
+    data = _target_fixture(tmp_path)
+    numeric = profile(data, {"target": "y"}).document
+    ta = numeric["target_analysis"]
+    batch = next(s for s in ta["groups"] if s["group_column"] == "batch")
+    assert [g["value"] for g in batch["groups"]] == ["test_3", "test_21", "test_102"]
+    box = next(c for c in ta["charts"] if c["kind"] == "group_box" and c["data"][0]["label"].startswith("test_"))
+    assert [g["label"] for g in box["data"]] == ["test_3", "test_21", "test_102"]
+    stats = [p["statistics"] for p in _pairs(numeric) if p["statistics"]["group_column"] == "batch"]
+    assert stats and all([g["value"] for g in s["groups"]] == ["test_3", "test_21", "test_102"] for s in stats)
+
+    categorical = profile(data, {"target": "lab"}).document["target_analysis"]
+    rates = next(s for s in categorical["groups"] if s["group_column"] == "lab" and s["value_column"] == "batch")
+    assert [g["value"] for g in rates["groups"]] == ["k_1", "k_2", "k_10"]
+    assert [r["value"] for r in rates["groups"][0]["statistics"]["rates"]] == ["test_3", "test_21", "test_102"]
+    chart = next(c for c in categorical["charts"] if c["kind"] == "rates" and c["data"][0]["label"] == "test_3")
+    assert [g["label"] for g in chart["data"]] == ["test_3", "test_21", "test_102"]
+    assert chart["levels"] == ["k_1", "k_2", "k_10"]
+
+
+def test_target_analysis_keeps_text_order_for_an_identifier_like_column(tmp_path):
+    """Decoy. Identifier-like columns never reach target summaries or charts (they are excluded from
+    target ranking), so the text-order branch there is defensive: check it on the helper directly."""
+    from fathom.target import levels_in_order
+    data = _target_fixture(tmp_path, ("batch_id", "y", "lab_code"))
+    ta = profile(data, {"target": "y"}).document["target_analysis"]
+    assert {e["column"] for e in ta["excluded"] if "identifier" in e["reason"]} == {"batch_id", "lab_code"}
+    assert not ta["groups"] and not ta["charts"]
+    labels = ["k_2", "k_10", "k_1"]
+    assert levels_in_order(labels, {"univariate": {"role": "identifier"}}) == ["k_1", "k_10", "k_2"]
+    assert levels_in_order(labels, {"univariate": {}}) == ["k_1", "k_2", "k_10"]
+
+
+def test_a_very_long_digit_run_sorts_without_int_conversion(tmp_path):
+    """Codex on #94 (9fa422c): int() on a run past Python's 4300-digit limit raised ValueError."""
+    long = "test_" + "1" * 4301
+    assert sorted([long, "test_21", "test_" + "0" * 5 + "21"], key=natural_key) == ["test_0000021", "test_21", long]
+    assert sorted(["a" + "9" * 5000, "a1" + "0" * 5000], key=natural_key) == ["a" + "9" * 5000, "a1" + "0" * 5000]
+    data = write(tmp_path, ["label"], [[long], ["test_21"], ["test_21"], ["test_102"]])
+    col = profile(data).document["columns"][0]
+    assert [f["value"] for f in col["frequencies"]] == ["test_21", "test_102", long]
