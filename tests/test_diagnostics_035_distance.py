@@ -141,12 +141,15 @@ def test_k3_population_is_its_numeric_projection(tmp_path):
 
 
 def test_k3_threshold_is_strict(tmp_path, monkeypatch):
-    data = decoy(tmp_path)
-    median = results(profile(data, cfg()).document)["K3"]["median_ratio"]
-    monkeypatch.setattr(dx, "CONTRAST_LIMIT", median)
-    assert results(profile(data, cfg()).document)["K3"]["status"] == "no_signal"  # at the reported median: not under
-    monkeypatch.setattr(dx, "CONTRAST_LIMIT", median + 0.001)
-    assert results(profile(data, cfg()).document)["K3"]["status"] == "signal"
+    """Kate round 2 on #98: test the unrounded statistic. A median exactly at the limit is not under it."""
+    rnd = random.Random(9)
+    columns = [{"name": n, "effective_type": "numeric"} for n in ("a", "b")]
+    rows = [[f"{rnd.gauss(0, 1):.5f}", f"{rnd.gauss(0, 1):.5f}"] for _ in range(40)]
+    index = {"a": 0, "b": 1}
+    monkeypatch.setattr(dx.statistics, "median", lambda xs: dx.CONTRAST_LIMIT)
+    assert dx.k3(rows, index, columns, ["a", "b"], 0)[0] == "no_signal"
+    monkeypatch.setattr(dx.statistics, "median", lambda xs: dx.CONTRAST_LIMIT - 1e-12)
+    assert dx.k3(rows, index, columns, ["a", "b"], 0)[0] == "signal"
 
 
 def test_k4_names_text_and_date_features_and_numeric_identifiers(tmp_path):
