@@ -161,3 +161,22 @@ def test_k4_names_text_and_date_features_and_numeric_identifiers(tmp_path):
     reasons = {h["feature"]: h["reason"] for h in k4["features"]}
     assert reasons["id"] == "identifier role" and "x" not in reasons
     assert reasons["when"].endswith("type") and reasons["note"].endswith("type")
+
+
+def test_k1_stored_constants_found_before_centering(tmp_path):
+    """Codex P2 and API Kate round 3 on #98: 0.1 on 41 rows has an fsum mean that rounds away from 0.1."""
+    rows = [["0.1", "1", "yes" if i % 2 else "no"] for i in range(41)]
+    k1 = results(profile(write(tmp_path, ["x", "y", "label"], rows), cfg()).document)["K1"]
+    assert k1["status"] == "insufficient_data" and k1["constant"] == ["x", "y"] and k1["numeric_features_with_spread"] == 0
+
+
+def test_k4_says_whether_each_type_is_inferred_or_declared(tmp_path):
+    """API Kate round 3 on #98: K4's reasons rest on types; each names its basis."""
+    rows = [[f"{i * 0.5}", ["red", "blue"][i % 2], f"{i % 3}", f"{1000 + i}", "yes" if i % 2 else "no"] for i in range(60)]
+    c = cfg()
+    c["columns"] = {"grade": {"type": "categorical"}, "order": {"role": "identifier"}}
+    k4 = results(profile(write(tmp_path, ["x", "colour", "grade", "order", "label"], rows), c).document)["K4"]
+    basis = {h["feature"]: (h["reason"], h["basis"]) for h in k4["features"]}
+    assert basis == {"colour": ("categorical", "inferred"), "grade": ("categorical", "human-declared"),
+                     "order": ("identifier role", "human-declared")}
+    assert "colour (categorical, inferred)" in dx.describe(k4)

@@ -167,7 +167,8 @@ REGISTRY = (
      "finding": "observation"},
     {"id": "K4", "title": "Metric compatibility", "tasks": TASKS, "families": ("distance",),
      "roles": ("features",), "inputs": "each declared feature's inferred or declared type",
-     "computation": "features a numeric metric can't use as declared: categorical, identifier, text and date features",
+     "computation": ("features a numeric metric can't use as declared: categorical, identifier, text and date features, "
+                     "each with whether its type or role is inferred or human-declared"),
      "threshold": "any such feature", "limitations": "names the features only; it does not choose an encoding",
      "finding": "observation"},
 )
@@ -831,7 +832,9 @@ def k1(rows, index, columns, features):
     spread = {}
     for name in numeric:
         values = [v for v in (cell(r[index[name]], "numeric") for r in rows) if v is not None]
-        if len(values) >= 2:
+        if len(values) >= 2 and len(set(values)) == 1:  # before centering: a rounded mean can leave a constant a tiny spread
+            spread[name] = 0.0
+        elif len(values) >= 2:
             mean = math.fsum(values) / len(values)
             spread[name] = math.fsum((v - mean) ** 2 for v in values) / len(values)
         else:
@@ -920,9 +923,13 @@ def k4(index, columns, features):
         kind = usable_type(column)
         if kind == "numeric":
             continue
-        reason = ("identifier role" if is_identifier(column) else "categorical" if kind == "categorical"
-                  else f"{column['effective_type']} type")
-        hits.append({"feature": name, "reason": reason})
+        if is_identifier(column):
+            reason = "identifier role"
+            declared = column.get("univariate", {}).get("role_basis", "").startswith("human")
+        else:
+            reason = "categorical" if kind == "categorical" else f"{column['effective_type']} type"
+            declared = bool(column.get("override"))
+        hits.append({"feature": name, "reason": reason, "basis": "human-declared" if declared else "inferred"})
     detail = {"checked": f"{len(features)} features", "features": hits}
     return ("signal" if hits else "no_signal"), detail
 
@@ -1120,7 +1127,7 @@ def signal_message(r):
                 "numeric features with Euclidean distance.")
     if r["id"] == "K4":
         return "K4 distance: features a numeric metric can't use as declared: " + "; ".join(
-            f"{h['feature']} ({h['reason']})" for h in r["features"]) + "."
+            f"{h['feature']} ({h['reason']}, {h['basis']})" for h in r["features"]) + "."
     if r["id"] == "T1":
         return (f"T1: {len(r['under_minimum'])} of {r['classes_total']} classes have fewer than {MIN_SUPPORT} rows: "
                 + ", ".join(r["under_minimum"][:EXAMPLES]) + (" and more" if len(r["under_minimum"]) > EXAMPLES else "")

@@ -19,3 +19,9 @@ Kate (API instance, `independent`) found blocking gaps in wording and contract. 
 - K2 no longer says "zero distance under any metric"; matching rows are at zero distance only where the metric and preprocessing accept those values. Missing matches missing, now tested.
 - K3's population is stated: the median is over sampled rows whose nearest distance is not zero, in the standardized numeric projection, which can differ from K2's full-tuple duplicates (tested). `ratios_evaluated` and `incomplete_rows` are reported. The 1.5 threshold is called a fixed descriptive heuristic. Item 4's dimension figures come from one run of 500 points; they are an illustration, not a property.
 - K4 naming text and date features (beyond the spec's "categorical or identifier") is the implementer's extension, now tested.
+
+## After API Kate's round 3 and Codex (2026-12-06)
+
+- K1 finds stored constants before centering, as L1 and K3 do (Kate round 3 and a Codex P2 found the same case independently).
+- K4 gives each named feature's basis: `human-declared` for a type set in `columns.<name>.type` or an identifier role declared there, otherwise `inferred`.
+- K3's strict-threshold test now patches the median, so it checks the unrounded comparison (Kate round 2).
