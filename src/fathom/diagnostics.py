@@ -142,23 +142,28 @@ REGISTRY = (
      "finding": "observation"},
     {"id": "K1", "title": "Scale dominance", "tasks": TASKS, "families": ("distance",),
      "roles": ("features",), "inputs": "each declared numeric feature, on its stored scale, over its present values",
-     "computation": "each feature's population variance as a share of the sum of those variances",
-     "threshold": f"a feature carrying more than {SCALE_SHARE} of the total",
-     "limitations": "describes the stored units; standardizing or another metric changes the shares",
+     "computation": ("each feature's population variance as a share of the sum of those variances, over the features "
+                     "with spread; constant features are listed apart"),
+     "threshold": f"a feature carrying more than {SCALE_SHARE} of the summed variance",
+     "limitations": ("describes the stored units, not any one metric or pair of rows; standardizing or another metric "
+                     "changes the shares; needs at least two features with spread"),
      "finding": "observation"},
     {"id": "K2", "title": "Duplicates and zero distances", "tasks": TASKS, "families": ("distance",),
      "roles": ("features",), "inputs": "every row's declared feature values, as stored",
-     "computation": "rows whose full feature values match at least one other row (zero distance under any metric)",
-     "threshold": "any such row", "limitations": "exact matches only; near-duplicates are not grouped",
+     "computation": "rows whose full stored feature values match at least one other row; a missing cell matches a missing cell",
+     "threshold": "any such row",
+     "limitations": ("exact matches only; near-duplicates are not grouped; such rows are at zero distance only where the "
+                     "chosen metric and preprocessing accept and keep those values"),
      "finding": "observation"},
     {"id": "K3", "title": "Distance concentration", "tasks": TASKS, "families": ("distance",),
      "roles": ("features",),
      "inputs": f"the declared numeric features, standardized, on a fixed sample of at most {DISTANCE_SAMPLE} complete rows (seed sample_seed)",
-     "computation": ("for each sampled row, the Euclidean distance to its farthest and its nearest other row; "
-                     "the median of farthest over nearest"),
-     "threshold": f"a median ratio under {CONTRAST_LIMIT:g}",
-     "limitations": ("one metric (Euclidean on standardized features) on a sample; rows at zero distance from another "
-                     "are counted apart (K2); it does not choose k or a metric"),
+     "computation": ("for each sampled row, the Euclidean distance to its farthest and its nearest other sampled row; "
+                     "the median of farthest over nearest, over the rows whose nearest distance is not zero"),
+     "threshold": f"a median ratio under {CONTRAST_LIMIT:g} (a fixed descriptive heuristic, not a boundary)",
+     "limitations": ("one metric (Euclidean on the standardized numeric features only) on a sample; rows at zero distance "
+                     "in that projection are counted apart and left out of the median, and can differ from K2's full-tuple "
+                     "duplicates; it does not choose k or a metric"),
      "finding": "observation"},
     {"id": "K4", "title": "Metric compatibility", "tasks": TASKS, "families": ("distance",),
      "roles": ("features",), "inputs": "each declared feature's inferred or declared type",
@@ -831,24 +836,27 @@ def k1(rows, index, columns, features):
             spread[name] = math.fsum((v - mean) ** 2 for v in values) / len(values)
         else:
             unevaluated.append(name)
+    constant = [f for f, v in spread.items() if v == 0.0]
+    spread = {f: v for f, v in spread.items() if v > 0.0}
     total = math.fsum(spread.values())
-    if len(spread) < 2 or total == 0.0:
-        return "insufficient_data", {"numeric_features_with_spread": sum(v > 0 for v in spread.values()), "minimum": 2,
+    if len(spread) < 2:
+        return "insufficient_data", {"numeric_features_with_spread": len(spread), "minimum": 2, "constant": constant,
                                      "not_evaluated": unevaluated}
     shares = [{"feature": f, "variance_share": round(v / total, 4)} for f, v in spread.items()]
     dominant = [{"feature": f, "variance_share": round(v / total, 4)} for f, v in spread.items() if v / total > SCALE_SHARE]
-    detail = {"checked": f"{len(spread)} numeric features on their stored scale"
+    detail = {"checked": f"{len(spread)} numeric features with spread on their stored scale"
+              + (f"; {len(constant)} constant" if constant else "")
               + (f"; {len(unevaluated)} not evaluated" if unevaluated else ""),
-              "shares": shares, "features": dominant, "not_evaluated": unevaluated}
+              "shares": shares, "features": dominant, "constant": constant, "not_evaluated": unevaluated}
     return ("signal" if dominant else "no_signal"), detail
 
 
 def k2(rows, index, features):
-    fi = [index[f] for f in features]
-    groups = Counter(tuple(r[i] for i in fi) for r in rows)
-    repeated = sum(c for c in groups.values() if c > 1)
     if len(rows) < 2:
         return "insufficient_data", {"rows": len(rows), "minimum": 2}
+    fi = [index[f] for f in features]
+    groups = Counter(tuple(r[i] for i in fi) for r in rows)  # None (a missing cell) matches None
+    repeated = sum(c for c in groups.values() if c > 1)
     detail = {"checked": f"{len(rows)} rows on {len(features)} features", "rows_with_duplicate": repeated,
               "groups": sum(c > 1 for c in groups.values()), "share_of_rows": round(repeated / len(rows), 4)}
     return ("signal" if repeated else "no_signal"), detail
@@ -893,12 +901,13 @@ def k3(rows, index, columns, features, seed):
     at_zero = sum(v == 0.0 for v in near)
     ratios = [f / v for v, f in zip(near, far) if v > 0.0]
     if not ratios:
-        return "insufficient_data", {"rows_with_a_nonzero_nearest": 0, "minimum": 1, "rows_at_zero_distance": at_zero}
+        return "insufficient_data", {"ratios_evaluated": 0, "minimum": 1, "rows_at_zero_distance": at_zero, "sample_rows": n}
     ratios.sort()
     median = statistics.median(ratios)
-    detail = {"checked": f"{n} sampled rows of {complete} complete rows on {len(used)} standardized numeric features"
+    detail = {"checked": f"{len(ratios)} of {n} sampled rows ({complete} complete rows) on {len(used)} standardized numeric features"
               + (f"; {len(unevaluated)} not evaluated" if unevaluated else ""),
-              "sample_rows": n, "complete_rows": complete, "seed": seed, "design": used,
+              "sample_rows": n, "complete_rows": complete, "incomplete_rows": len(rows) - complete, "seed": seed,
+              "design": used, "ratios_evaluated": len(ratios),
               "median_ratio": round(median, 4), "ratio_range": [round(ratios[0], 4), round(ratios[-1], 4)],
               "rows_at_zero_distance": at_zero, "not_evaluated": unevaluated}
     return ("signal" if median < CONTRAST_LIMIT else "no_signal"), detail
@@ -1025,7 +1034,8 @@ def figures(r):
     if r["id"] == "L1" and r["condition_number"] is not None:
         return f"; condition number {r['condition_number']}"
     if r["id"] == "K3":
-        return f"; median farthest-to-nearest ratio {r['median_ratio']} on {r['sample_rows']} sampled rows"
+        return (f"; median farthest-to-nearest ratio {r['median_ratio']} over {r['ratios_evaluated']} of "
+                f"{r['sample_rows']} sampled rows")
     if r["id"] == "W3":
         p = r["rows_per_entity"]
         return f"; rows per entity min {p['min']}, median {p['median']}, max {p['max']}"
@@ -1098,14 +1108,16 @@ def signal_message(r):
             return f"{h['feature']} (target mean {h['target_mean_missing']} where missing, {h['target_mean_present']} where present)"
         return "E3 tree: missing cells that go with the target: " + "; ".join(gap(h) for h in r["features"]) + "."
     if r["id"] == "K1":
-        return (f"K1 distance: on the stored scale, these features carry more than {SCALE_SHARE} of the total variance and "
-                "dominate any unscaled distance: " + "; ".join(f"{h['feature']} ({h['variance_share']})" for h in r["features"]) + ".")
+        return (f"K1 distance: on their stored scales, these features carry more than {SCALE_SHARE} of the summed feature "
+                "variance: " + "; ".join(f"{h['feature']} ({h['variance_share']})" for h in r["features"]) + ".")
     if r["id"] == "K2":
-        return (f"K2 distance: {r['rows_with_duplicate']} rows ({r['share_of_rows']}) have an exact duplicate in the features "
-                f"({r['groups']} groups), so they sit at zero distance from another row.")
+        return (f"K2 distance: {r['rows_with_duplicate']} rows ({r['share_of_rows']}) have identical stored feature values to "
+                f"another row ({r['groups']} groups); they are at zero distance wherever the chosen metric and preprocessing "
+                "accept and keep those values.")
     if r["id"] == "K3":
-        return (f"K3 distance: on {r['sample_rows']} sampled rows, the median ratio of farthest to nearest neighbour is "
-                f"{r['median_ratio']} (under {CONTRAST_LIMIT:g}); nearest and farthest rows are close to equally far apart.")
+        return (f"K3 distance: over {r['ratios_evaluated']} of {r['sample_rows']} sampled rows, the median farthest distance "
+                f"is {r['median_ratio']} times the nearest (under the fixed heuristic {CONTRAST_LIMIT:g}), on standardized "
+                "numeric features with Euclidean distance.")
     if r["id"] == "K4":
         return "K4 distance: features a numeric metric can't use as declared: " + "; ".join(
             f"{h['feature']} ({h['reason']})" for h in r["features"]) + "."

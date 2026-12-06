@@ -11,3 +11,11 @@ Where the spec is silent, I took the narrower reading. Each item is the implemen
 5. **K3's sample is drawn from complete rows** (every numeric feature parses) with `random.Random(sample_seed).sample`, kept in table order. Features are standardized on the sample; a constant feature is left out and listed. Rows with a zero-distance neighbour are counted apart (K2 covers them) rather than giving an infinite ratio. It needs 30 sampled rows. Its features are not capped; the pairwise work is capped by the sample (at most 499,500 distances), and cost grows linearly with the feature count (about 1 s at 150 features on 1,000 rows).
 6. **K4 names every non-numeric feature** with a reason: identifier role, categorical, or the inferred type (text, date). It doesn't propose an encoding.
 7. **No family limit text yet**, as in slices 2 and 3: it comes with the dedicated HTML section.
+
+## After API Kate's review (ask 66e9bfb22965, 2026-12-06)
+
+Kate (API instance, `independent`) found blocking gaps in wording and contract. Changes in the second commit:
+- K1 no longer says a feature "dominates any unscaled distance"; it says the feature carries over 0.5 of the summed feature variance on the stored scales. Constant features are listed apart and don't count toward the two-feature minimum.
+- K2 no longer says "zero distance under any metric"; matching rows are at zero distance only where the metric and preprocessing accept those values. Missing matches missing, now tested.
+- K3's population is stated: the median is over sampled rows whose nearest distance is not zero, in the standardized numeric projection, which can differ from K2's full-tuple duplicates (tested). `ratios_evaluated` and `incomplete_rows` are reported. The 1.5 threshold is called a fixed descriptive heuristic. Item 4's dimension figures come from one run of 500 points; they are an illustration, not a property.
+- K4 naming text and date features (beyond the spec's "categorical or identifier") is the implementer's extension, now tested.

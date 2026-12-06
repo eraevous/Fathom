@@ -41,7 +41,7 @@ def test_k1_names_a_feature_that_dominates_the_stored_scale(tmp_path):
     rows = [[f"{rnd.gauss(0, 1):.5f}", f"{rnd.gauss(0, 1000):.2f}", "yes" if i % 2 else "no"] for i in range(80)]
     k1 = results(profile(write(tmp_path, ["small", "income", "label"], rows), cfg()).document)["K1"]
     assert k1["status"] == "signal" and [h["feature"] for h in k1["features"]] == ["income"]
-    assert k1["features"][0]["variance_share"] > dx.SCALE_SHARE and "dominate" in dx.describe(k1)
+    assert k1["features"][0]["variance_share"] > dx.SCALE_SHARE and "summed feature variance" in dx.describe(k1)
 
 
 def test_k1_needs_two_numeric_features_with_spread(tmp_path):
@@ -54,7 +54,7 @@ def test_k2_exact_duplicates_sit_at_zero_distance(tmp_path):
     rows = [[f"{i % 50}", f"{(i % 50) * 3}", "yes" if i % 2 else "no"] for i in range(60)]
     k2 = results(profile(write(tmp_path, ["a", "b", "label"], rows), cfg()).document)["K2"]
     assert k2["status"] == "signal" and k2["rows_with_duplicate"] == 20 and k2["groups"] == 10
-    assert k2["share_of_rows"] == round(20 / 60, 4) and "zero distance" in dx.describe(k2)
+    assert k2["share_of_rows"] == round(20 / 60, 4) and "identical stored feature values" in dx.describe(k2)
 
 
 def test_k3_concentrates_in_many_dimensions_on_a_fixed_sample(tmp_path):
@@ -62,7 +62,7 @@ def test_k3_concentrates_in_many_dimensions_on_a_fixed_sample(tmp_path):
     one = results(profile(data, cfg(sample_seed=7)).document)["K3"]
     assert one["status"] == "signal" and one["median_ratio"] < dx.CONTRAST_LIMIT
     assert one["sample_rows"] == dx.DISTANCE_SAMPLE and one["complete_rows"] == 1100 and one["seed"] == 7
-    assert "close to equally far apart" in dx.describe(one)
+    assert "times the nearest" in dx.describe(one) and one["ratios_evaluated"] == 1000
     assert results(profile(data, cfg(sample_seed=7)).document)["K3"] == one
 
 
@@ -94,3 +94,67 @@ def test_distance_checks_label_inferred_types_wording_and_bytes(tmp_path):
     found = [f for f in json.loads(one)["findings"] if f.get("rule", "").startswith("diagnostic")]
     assert not any(BANNED.search(f["message"] + f["uncertainty"]) for f in found)
     assert all(dx.describe(r) for r in d["results"])
+
+
+def test_k1_boundaries_constant_exact_half_missingness_and_overflow(tmp_path):
+    """Kate on #98: constants are not features with spread; exactly 0.5 is not over it; failures are their own status."""
+    rows = [["1" if i % 2 else "-1", "2" if i % 2 else "0", "7", "" if i % 3 == 0 else ("1" if i % 2 else "-1"),
+             "yes" if i % 2 else "no"] for i in range(60)]
+    data = write(tmp_path, ["a", "b", "k", "m", "label"], rows)
+    k1 = results(profile(data, cfg()).document)["K1"]
+    assert k1["constant"] == ["k"] and {s["feature"] for s in k1["shares"]} == {"a", "b", "m"}
+    half = write(tmp_path, ["a", "b", "label"], [r[:2] + [r[4]] for r in rows], "half.csv")
+    k1 = results(profile(half, cfg()).document)["K1"]
+    assert [s["variance_share"] for s in k1["shares"]] == [0.5, 0.5] and k1["status"] == "no_signal"
+    one = write(tmp_path, ["a", "k", "label"], [[r[0], r[2], r[4]] for r in rows], "one.csv")
+    k1 = results(profile(one, cfg()).document)["K1"]
+    assert k1["status"] == "insufficient_data" and k1["numeric_features_with_spread"] == 1 and k1["constant"] == ["k"]
+    huge = write(tmp_path, ["a", "b", "label"], [["1e200" if i % 2 else "-1e200", str(i), "no"] for i in range(40)], "h.csv")
+    assert results(profile(huge, cfg()).document)["K1"]["status"] == "failed"
+
+
+def test_k2_missing_matches_missing_and_needs_two_rows(tmp_path):
+    rows = [["", f"{i}" if i else "", "yes" if i % 2 else "no"] for i in range(40)]
+    rows[1][1] = ""
+    k2 = results(profile(write(tmp_path, ["a", "b", "label"], rows), cfg()).document)["K2"]
+    assert k2["status"] == "signal" and k2["rows_with_duplicate"] == 2 and k2["groups"] == 1
+    one = write(tmp_path, ["a", "b", "label"], [["1", "2", "no"]], "one.csv")
+    assert results(profile(one, cfg()).document)["K2"]["status"] == "insufficient_data"
+
+
+def test_k3_population_is_its_numeric_projection(tmp_path):
+    """Kate on #98: rows distinct in K2 (a text feature differs) can coincide in K3's numeric projection."""
+    rnd = random.Random(8)
+    base = [[f"{rnd.gauss(0, 1):.5f}", f"{rnd.gauss(0, 1):.5f}"] for _ in range(40)]
+    rows = [b + [f"note {i}", "yes" if i % 2 else "no"] for i, b in enumerate(base + base[:3])]
+    r = results(profile(write(tmp_path, ["a", "b", "note", "label"], rows), cfg()).document)
+    assert r["K2"]["status"] == "no_signal" and r["K3"]["rows_at_zero_distance"] == 6 and r["K3"]["ratios_evaluated"] == 37
+    twice = [b + ["yes" if i % 2 else "no"] for i, b in enumerate(base + base)]
+    k3 = results(profile(write(tmp_path, ["a", "b", "label"], twice, "t.csv"), cfg()).document)["K3"]
+    assert k3["status"] == "insufficient_data" and k3["ratios_evaluated"] == 0 and k3["rows_at_zero_distance"] == 80
+    flat = write(tmp_path, ["a", "b", "label"], [["1", "2", "no"]] * 40, "flat.csv")
+    k3 = results(profile(flat, cfg()).document)["K3"]
+    assert k3["status"] == "insufficient_data" and k3["non_constant_numeric_features"] == 0
+    gaps = [b + ["yes" if i % 2 else "no"] for i, b in enumerate(base)] + [["", "1.0", "no"]] * 5
+    k3 = results(profile(write(tmp_path, ["a", "b", "label"], gaps, "g.csv"), cfg()).document)["K3"]
+    assert k3["complete_rows"] == 40 and k3["incomplete_rows"] == 5
+
+
+def test_k3_threshold_is_strict(tmp_path, monkeypatch):
+    data = decoy(tmp_path)
+    median = results(profile(data, cfg()).document)["K3"]["median_ratio"]
+    monkeypatch.setattr(dx, "CONTRAST_LIMIT", median)
+    assert results(profile(data, cfg()).document)["K3"]["status"] == "no_signal"  # at the reported median: not under
+    monkeypatch.setattr(dx, "CONTRAST_LIMIT", median + 0.001)
+    assert results(profile(data, cfg()).document)["K3"]["status"] == "signal"
+
+
+def test_k4_names_text_and_date_features_and_numeric_identifiers(tmp_path):
+    rows = [[f"{i * 0.5}", f"2026-01-{1 + i % 28:02d}", f"free text number {i} with words", f"{5000 + i}", "yes" if i % 2 else "no"]
+            for i in range(60)]
+    c = cfg()
+    c["columns"] = {"id": {"role": "identifier"}}
+    k4 = results(profile(write(tmp_path, ["x", "when", "note", "id", "label"], rows), c).document)["K4"]
+    reasons = {h["feature"]: h["reason"] for h in k4["features"]}
+    assert reasons["id"] == "identifier role" and "x" not in reasons
+    assert reasons["when"].endswith("type") and reasons["note"].endswith("type")
