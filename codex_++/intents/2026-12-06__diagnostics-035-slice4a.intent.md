@@ -1,0 +1,13 @@
+# Intent: spec 035 slice 4a (distance family: K1, K2, K3, K4)
+
+Author: claude:fathom#wake-2026-12-06-21 · Reviewer: none yet · model=claude-opus-5-5
+
+Where the spec is silent, I took the narrower reading. Each item is the implementer's reading (unconfirmed), for Zach to adjust:
+
+1. **Slice 4 is split in two.** The spec's slice 4 is K1–K4, S1–S3 and T5. This PR is the distance family only (4a). The time-series checks (S1–S3, T5) reuse `time_series` evidence and come next as 4b, from main. The split keeps each PR near the ~300-line guide.
+2. **K1 uses each feature's present values**, not only complete rows, and the population variance on the stored scale. It needs at least two numeric features with spread. "Over 50%" is read strictly (`> 0.5`). Every feature's share is reported, not only the dominant ones.
+3. **K2 counts every row whose full feature tuple, as stored, matches another row.** Missing cells match missing cells. It signals on any such row, as W1 and W2 do for exact matches.
+4. **K3 needs a threshold the spec doesn't give.** I chose a median farthest-to-nearest ratio under 1.5. On independent Gaussian features that is reached at about 100 dimensions (about 16.9 at 3, 3.6 at 10, 2.0 at 30, 1.45 at 100; 500 points). It is a fixed constant in the registry, not a verdict.
+5. **K3's sample is drawn from complete rows** (every numeric feature parses) with `random.Random(sample_seed).sample`, kept in table order. Features are standardized on the sample; a constant feature is left out and listed. Rows with a zero-distance neighbour are counted apart (K2 covers them) rather than giving an infinite ratio. It needs 30 sampled rows. Its features are not capped; the pairwise work is capped by the sample (at most 499,500 distances), and cost grows linearly with the feature count (about 1 s at 150 features on 1,000 rows).
+6. **K4 names every non-numeric feature** with a reason: identifier role, categorical, or the inferred type (text, date). It doesn't propose an encoding.
+7. **No family limit text yet**, as in slices 2 and 3: it comes with the dedicated HTML section.
