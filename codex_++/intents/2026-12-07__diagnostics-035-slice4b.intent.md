@@ -25,3 +25,7 @@ Where the spec is silent, I took the narrower reading. Each item is the implemen
 - **S2/W4 date parsing:** Kate dissented from treating it as harmless follow-up. S2's contract now names it as unresolved: W4 reads dates without the declared date_format, so a spelling only that format disambiguates counts as undated in W4 and S2. Changing W4 itself (slice 2, merged) is left for Zach to place; it is listed under `## For Zach` in HO-FTH-20261121-0ETR's output.
 - Tests added for each boundary she named: S1 with no parseable time and with top_n truncation; S2's signal and insufficient_data matching W4; S3's noise decoy at no_signal (the earlier "flat" fixture had a 13-day cycle, so it was never a decoy); T5 with no parseable dates; nine entities with eight short.
 - T5's comparison is a literal history-versus-horizon comparison, not a minimum-history rule from the spec and not evidence of forecast adequacy.
+
+## After Codex's review of 078b75a (2026-12-07)
+
+- T5 applies time_series' clock-basis eligibility: an entity whose rows mix UTC offsets (or offsets and naive times) is left out of the comparison and named (`mixed_clock_entities`), and a declared `frame_rate` makes T5 `insufficient_data`, as time_series declines frame-based chronology. With no eligible entity, T5 is `insufficient_data`.

@@ -188,3 +188,16 @@ def test_t5_counts_every_short_entity_beyond_the_example_cutoff(tmp_path):
     assert t5["entities_shorter_than_horizon"] == 8 and len(t5["example_entities"]) == dx.EXAMPLES
     assert len(t5["per_entity"]) == 9 and sum(p["shorter_than_horizon"] for p in t5["per_entity"]) == 8
     assert "8 of 9 entities" in dx.describe(t5)
+
+
+def test_t5_leaves_out_entities_that_mix_clock_bases(tmp_path):
+    """Codex P2 on 078b75a: mixed UTC offsets aren't ordered together, as time_series declines them."""
+    rows = [["mixed", "2024-03-30T12:00:00+01:00", "1", "train"], ["mixed", "2024-03-31T12:00:00+02:00", "1", "train"],
+            ["plain", "2024-03-01T12:00:00+01:00", "1", "train"], ["plain", "2024-03-05T12:00:00+01:00", "1", "train"]]
+    data = write(tmp_path, ["shop", "day", "sales", "fold"], rows, "tz.csv")
+    t5 = results(profile(data, cfg(series=False, entity="shop", horizon={"value": 2, "unit": "day"})).document)["T5"]
+    assert t5["status"] == "no_signal" and t5["mixed_clock_entities"] == ["mixed"] and t5["entities"] == 1
+    assert [p["entity"] for p in t5["per_entity"]] == ["plain"]
+    only = write(tmp_path, ["shop", "day", "sales", "fold"], rows[:2], "tz1.csv")
+    alone = results(profile(only, cfg(series=False, entity="shop", horizon={"value": 2, "unit": "day"})).document)["T5"]
+    assert alone["status"] == "insufficient_data" and alone["mixed_clock_entity_count"] == 1

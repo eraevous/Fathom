@@ -27,7 +27,7 @@ from collections import Counter, defaultdict
 from .identifiers import is_identifier
 from .parsing import finite_number, parse_date, parse_datetime
 from .target import CATEGORY, NUMERIC, cell
-from .timeseries import parse_time, span_periods
+from .timeseries import parse_temporal, parse_time, span_periods
 from .type_pairs import spearman
 
 TASKS = ("classification", "regression", "count", "forecast")
@@ -201,7 +201,7 @@ REGISTRY = (
      "finding": "observation"},
     {"id": "T5", "title": "Horizon and history", "tasks": ("forecast",), "families": "any",
      "roles": ("time",), "inputs": "the declared time (per declared entity, else overall) and diagnostics.horizon",
-     "computation": ("first and last dated row per entity, read with the time column's declared date_format as time_series reads it; history length as the periods it spans in the horizon's unit "
+     "computation": ("first and last dated row per entity, read with the time column's declared date_format as time_series reads it, leaving out entities whose rows mix clock bases (UTC offsets, or offsets and naive times) as time_series does; history length as the periods it spans in the horizon's unit "
                      "(days when no horizon is declared)"),
      "threshold": "an entity whose history spans fewer periods than the horizon",
      "limitations": ("history length counts periods from first to last row, not observed periods; gaps and repeated "
@@ -1023,16 +1023,29 @@ def t5(rows, index, block, cfg):
     declared = cfg.get("columns", {}).get(block["time"], {})
     ei = index[block["entity"]] if "entity" in block else None
     unit = horizon["unit"] if horizon else "day"
-    spans, undated, no_entity = defaultdict(list), 0, 0
+    fmt, rate = declared.get("date_format"), declared.get("frame_rate")
+    if rate is not None:  # time_series declines frame-based chronology; so does T5
+        return "insufficient_data", {"dated_rows": 0, "minimum": 1, "unsupported_clock_reason":
+                                     "frame-based chronology is not converted to wall-clock time"}
+    spans, bases, undated, no_entity = defaultdict(list), defaultdict(set), 0, 0
     for r in rows:
         if ei is not None and r[ei] is None:
             no_entity += 1
             continue
-        at = parse_time(r[ti], declared.get("date_format"), declared.get("frame_rate")) if r[ti] is not None else None
+        at = parse_time(r[ti], fmt) if r[ti] is not None else None
         if at is None:
             undated += 1
         else:
-            spans[r[ei] if ei is not None else "(all rows)"].append(at[0])
+            key = r[ei] if ei is not None else "(all rows)"
+            spans[key].append(at[0])
+            basis = parse_temporal(r[ti], fmt)["clock_basis"]
+            bases[key].add("naive" if basis == "calendar" else basis)
+    mixed = sorted(str(k) for k in spans if len(bases[k]) > 1)  # as time_series: mixed clock bases are not ordered together
+    for k in [k for k in spans if len(bases[k]) > 1]:
+        del spans[k]
+    if mixed and not spans:
+        return "insufficient_data", {"eligible_entities": 0, "minimum": 1, "mixed_clock_entities": mixed[:EXAMPLES],
+                                     "mixed_clock_entity_count": len(mixed), "undated_rows": undated}
     if not spans:
         return "insufficient_data", {"dated_rows": 0, "minimum": 1, "undated_rows": undated}
     history = sorted((span_periods(min(v), max(v), unit), k) for k, v in spans.items())
@@ -1041,6 +1054,7 @@ def t5(rows, index, block, cfg):
               "unit": unit, "unit_basis": "declared horizon" if horizon else "no horizon declared; days shown",
               "entities": len(spans), "history_periods": {"min": lengths[0], "median": statistics.median(lengths), "max": lengths[-1]},
               "undated_rows": undated, "rows_without_entity": no_entity,
+              "mixed_clock_entity_count": len(mixed), "mixed_clock_entities": mixed[:EXAMPLES],
               "per_entity": [{"entity": str(k), "first": min(spans[k]).isoformat(), "last": max(spans[k]).isoformat(),
                               "history_periods": h} for h, k in history]}
     if not horizon:
