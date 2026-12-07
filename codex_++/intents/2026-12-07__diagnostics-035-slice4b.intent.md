@@ -17,3 +17,11 @@ Where the spec is silent, I took the narrower reading. Each item is the implemen
 - S3 counts a correlogram only when time_series found an estimable supported lag; a computed correlogram whose signal is "not estimable" no longer yields `no_signal` (R2, R6).
 - T5 reads the time column with its declared `date_format` (and `frame_rate`) through time_series' own parser, so a DMY column isn't dropped. W4 (and so S2) still read dates with the unhinted parser, as merged in slice 2; changing W4 is outside this slice and is noted for a follow-up.
 - T5 keeps every entity's first and last date, history length and horizon comparison in the artifact (`per_entity`); the finding text stays bounded to five examples.
+
+## After API Kate's review (asks dc40129c4974, 67df483b9a15; 2026-12-07)
+
+- T5's horizon question is asked whenever no horizon is declared, also when no date parses (her blocking finding on part 1).
+- S3's contract now states the analysed-groups limit, as S1's does.
+- **S2/W4 date parsing:** Kate dissented from treating it as harmless follow-up. S2's contract now names it as unresolved: W4 reads dates without the declared date_format, so a spelling only that format disambiguates counts as undated in W4 and S2. Changing W4 itself (slice 2, merged) is left for Zach to place; it is listed under `## For Zach` in HO-FTH-20261121-0ETR's output.
+- Tests added for each boundary she named: S1 with no parseable time and with top_n truncation; S2's signal and insufficient_data matching W4; S3's noise decoy at no_signal (the earlier "flat" fixture had a 13-day cycle, so it was never a decoy); T5 with no parseable dates; nine entities with eight short.
+- T5's comparison is a literal history-versus-horizon comparison, not a minimum-history rule from the spec and not evidence of forecast adequacy.

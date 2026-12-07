@@ -186,14 +186,18 @@ REGISTRY = (
      "finding": "observation"},
     {"id": "S2", "title": "Split respects time", "tasks": TASKS, "families": ("time_series",),
      "roles": ("split", "time"), "inputs": "as W4", "computation": "W4, shown again in the time-series section",
-     "threshold": "as W4", "limitations": "as W4", "finding": "observation"},
+     "threshold": "as W4",
+     "limitations": ("as W4; unresolved: W4 reads dates without the time column's declared date_format, so a spelling "
+                     "only that format disambiguates is counted as undated here, unlike in S1, S3 and T5"),
+     "finding": "observation"},
     {"id": "S3", "title": "Bounded lag and season", "tasks": TASKS, "families": ("time_series",),
      "roles": ("time", "series"), "inputs": "the value correlogram of the `time_series` entry for the declared time (and entity)",
      "computation": ("per analysed group and granularity: the ACF lags outside the family-wise band and the calendar lags, "
                      "up to the declared or default max_lag; no lag beyond it"),
      "threshold": "time_series' own family-wise band over the supported lags",
-     "limitations": ("autocorrelation describes this series as recorded; it is not a stationarity test and says nothing "
-                     "about how a split or a model should treat it"),
+     "limitations": ("reuses time_series as declared: only its analysed groups (top_n) and granularities; autocorrelation "
+                     "describes this series as recorded; it is not a stationarity test and says nothing about how a split "
+                     "or a model should treat it"),
      "finding": "observation"},
     {"id": "T5", "title": "Horizon and history", "tasks": ("forecast",), "families": "any",
      "roles": ("time",), "inputs": "the declared time (per declared entity, else overall) and diagnostics.horizon",
@@ -1119,7 +1123,7 @@ def run(rows, columns, cfg, block, temporal=None):
         except Exception as error:  # R2: a failed computation is its own status; the run continues
             status, detail = "failed", {"error": type(error).__name__}
         results.append(result(row, status, **detail))
-        if row["id"] == "T5" and status == "not_applicable":
+        if row["id"] == "T5" and "horizon" not in block:  # asked whether or not history could be computed
             missing["horizon"].append("T5")
     if (block.get("task") == "forecast" or "time_series" in block["families"]) and "time" not in block:
         missing.setdefault("time", [])

@@ -3,6 +3,7 @@
 Every check has a planted fixture and a clean decoy (CHARTER; DG-RF)."""
 import json
 import math
+import random
 from datetime import date, timedelta
 
 from fathom.profiler import profile
@@ -59,7 +60,8 @@ def test_s2_repeats_w4_in_the_time_series_section(tmp_path):
     r = results(profile(daily(tmp_path), cfg(split=split)).document)
     assert r["S2"]["status"] == r["W4"]["status"] == "no_signal"
     assert {k: v for k, v in r["S2"].items() if k not in ("id", "title")} == {k: v for k, v in r["W4"].items() if k not in ("id", "title")}
-    assert results(profile(daily(tmp_path), cfg()).document)["S2"]["reason"] == "needs split"
+    missing = results(profile(daily(tmp_path), cfg()).document)["S2"]
+    assert missing["status"] == "not_applicable" and missing["reason"] == "needs split"
 
 
 def test_s3_reports_lags_within_max_lag_without_a_verdict(tmp_path):
@@ -128,3 +130,61 @@ def test_t5_reads_the_declared_date_format_and_keeps_every_entity(tmp_path):
     per = {p["entity"]: p for p in t5["per_entity"]}
     assert per["a"]["history_periods"] == 58 and not per["a"]["shorter_than_horizon"]
     assert per["b"]["history_periods"] == 4 and per["c"]["shorter_than_horizon"] and t5["entities_shorter_than_horizon"] == 2
+
+
+
+def noise(tmp_path, n=120, name="n.csv"):
+    rnd = random.Random(35)
+    rows = [["a", (START + timedelta(days=i)).isoformat(), f"{rnd.gauss(10, 1):.4f}", "train"] for i in range(n)]
+    return write(tmp_path, ["shop", "day", "sales", "fold"], rows, name)
+
+
+def test_s3_clean_decoy_flags_no_lag(tmp_path):
+    """Kate (API, part 2): the clean decoy must assert no_signal, not only the lag bound."""
+    s3 = results(profile(noise(tmp_path), cfg()).document)["S3"]
+    assert s3["status"] == "no_signal" and s3["correlograms"][0]["lags_outside_family_band"] == []
+    assert "checked, not found" in dx.describe(s3)
+
+
+def test_s1_boundaries_unusable_series_and_unanalysed_groups(tmp_path):
+    """Kate (API, part 2): S1 insufficient_data on a declared series with no usable time; top_n truncation is counted."""
+    bad = write(tmp_path, ["shop", "day", "sales", "fold"], [["a", "not a date", "1", "train"] for _ in range(20)], "bad.csv")
+    assert results(profile(bad, cfg()).document)["S1"]["status"] == "insufficient_data"
+    c = cfg(by="shop", entity="shop")
+    c["time_series"][0]["top_n"] = 1
+    s1 = results(profile(daily(tmp_path, entities=("a", "b", "c"), name="three.csv"), c).document)["S1"]
+    assert len(s1["groups"]) == 1 and s1["rows_in_unanalysed_groups"] == 240
+    assert "top_n" in next(row for row in dx.REGISTRY if row["id"] == "S1")["limitations"]
+
+
+def test_s2_keeps_w4_status_and_evidence_on_overlap_and_empty_sides(tmp_path):
+    """Kate (API, part 2): S2 must carry W4's signal and insufficient_data, not only the clean case."""
+    def same(r):
+        strip = lambda d: {k: v for k, v in d.items() if k not in ("id", "title")}
+        return strip(r["S2"]) == strip(r["W4"])
+    overlap = results(profile(daily(tmp_path), cfg(split={"column": "fold", "train": ["test"], "evaluation": ["train"]})).document)
+    assert overlap["S2"]["status"] == "signal" and overlap["S2"]["evaluation_rows_before_latest_train"] == 96 and same(overlap)
+    assert dx.describe(overlap["S2"]).startswith("S2 time series (as W4): 96 evaluation rows")
+    empty = results(profile(daily(tmp_path), cfg(split={"column": "fold", "train": ["train"], "evaluation": ["holdout"]})).document)
+    assert empty["S2"]["status"] == "insufficient_data" and same(empty)
+    assert "unresolved" in next(row for row in dx.REGISTRY if row["id"] == "S2")["limitations"]
+
+
+def test_t5_unusable_dates_still_ask_for_the_horizon(tmp_path):
+    """Kate (API, part 1, blocking): the horizon question doesn't depend on history being computable."""
+    bad = write(tmp_path, ["shop", "day", "sales", "fold"], [["a", "not a date", "1", "train"] for _ in range(20)], "bad.csv")
+    doc = profile(bad, cfg(series=False)).document
+    assert results(doc)["T5"]["status"] == "insufficient_data" and results(doc)["T5"]["dated_rows"] == 0
+    assert next(q for q in doc["diagnostics"]["questions"] if q["role"] == "horizon")["unlocks"] == ["T5"]
+    with_horizon = profile(bad, cfg(series=False, horizon={"value": 1, "unit": "day"})).document
+    assert not any(q["role"] == "horizon" for q in with_horizon["diagnostics"]["questions"])
+
+
+def test_t5_counts_every_short_entity_beyond_the_example_cutoff(tmp_path):
+    """Kate (API, part 2): more than five short entities; counts and per_entity stay complete."""
+    rows = [[f"e{k}", (START + timedelta(days=i)).isoformat(), "1", "train"] for k in range(9) for i in range(30 if k == 0 else 3)]
+    data = write(tmp_path, ["shop", "day", "sales", "fold"], rows, "many.csv")
+    t5 = results(profile(data, cfg(series=False, entity="shop", horizon={"value": 10, "unit": "day"})).document)["T5"]
+    assert t5["entities_shorter_than_horizon"] == 8 and len(t5["example_entities"]) == dx.EXAMPLES
+    assert len(t5["per_entity"]) == 9 and sum(p["shorter_than_horizon"] for p in t5["per_entity"]) == 8
+    assert "8 of 9 entities" in dx.describe(t5)
