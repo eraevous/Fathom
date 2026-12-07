@@ -216,3 +216,13 @@ def test_t5_declines_a_unit_finer_than_the_column_resolves(tmp_path):
     assert results(profile(years, c).document)["T5"]["unit"] == "year"
     hours = results(profile(daily(tmp_path, n=5), cfg(series=False, horizon={"value": 3, "unit": "hour"})).document)["T5"]
     assert hours["status"] == "insufficient_data" and hours["rows_without_time_of_day"] == 5
+
+
+
+def test_t5_hourly_precision_is_judged_per_entity(tmp_path):
+    """Codex P2 on 0ba4a92: one date-only entity doesn't suppress another entity's hourly comparison."""
+    rows = [["timed", "2024-01-01T10:00:00", "1", "train"], ["timed", "2024-01-01T11:00:00", "1", "train"],
+            ["dated", "2024-01-01", "1", "train"]]
+    data = write(tmp_path, ["shop", "day", "sales", "fold"], rows, "hr.csv")
+    t5 = results(profile(data, cfg(series=False, entity="shop", horizon={"value": 3, "unit": "hour"})).document)["T5"]
+    assert t5["status"] == "signal" and t5["date_only_entities"] == ["dated"] and [p["entity"] for p in t5["per_entity"]] == ["timed"]

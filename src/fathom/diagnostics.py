@@ -1032,7 +1032,7 @@ def t5(rows, index, block, cfg):
     if rate is not None:  # time_series declines frame-based chronology; so does T5
         return "insufficient_data", {"dated_rows": 0, "minimum": 1, "unsupported_clock_reason":
                                      "frame-based chronology is not converted to wall-clock time"}
-    spans, bases, undated, no_entity, untimed = defaultdict(list), defaultdict(set), 0, 0, 0
+    spans, bases, undated, no_entity, untimed = defaultdict(list), defaultdict(set), 0, 0, Counter()
     for r in rows:
         if ei is not None and r[ei] is None:
             no_entity += 1
@@ -1043,12 +1043,16 @@ def t5(rows, index, block, cfg):
         else:
             key = r[ei] if ei is not None else "(all rows)"
             spans[key].append(at[0])
-            untimed += not at[1]
+            untimed[key] += not at[1]
             basis = parse_temporal(r[ti], fmt)["clock_basis"]
             bases[key].add("naive" if basis == "calendar" else basis)
-    if unit == "hour" and untimed:
-        return "insufficient_data", {"dated_rows": 0, "minimum": 1, "rows_without_time_of_day": untimed,
-                                     "unsupported_unit_reason": "timestamps lack a time of day; a horizon in hours can't be resolved"}
+    dateonly = sorted(str(k) for k in spans if untimed[k]) if unit == "hour" else []  # per entity, as time_series per group
+    if unit == "hour":
+        for k in [k for k in spans if untimed[k]]:
+            del spans[k]
+        if not spans:
+            return "insufficient_data", {"dated_rows": 0, "minimum": 1, "rows_without_time_of_day": sum(untimed.values()),
+                                         "unsupported_unit_reason": "timestamps lack a time of day; a horizon in hours can't be resolved"}
     mixed = sorted(str(k) for k in spans if len(bases[k]) > 1)  # as time_series: mixed clock bases are not ordered together
     for k in [k for k in spans if len(bases[k]) > 1]:
         del spans[k]
@@ -1064,6 +1068,7 @@ def t5(rows, index, block, cfg):
               "entities": len(spans), "history_periods": {"min": lengths[0], "median": statistics.median(lengths), "max": lengths[-1]},
               "undated_rows": undated, "rows_without_entity": no_entity,
               "mixed_clock_entity_count": len(mixed), "mixed_clock_entities": mixed[:EXAMPLES],
+              **({"date_only_entity_count": len(dateonly), "date_only_entities": dateonly[:EXAMPLES]} if dateonly else {}),
               "per_entity": [{"entity": str(k), "first": min(spans[k]).isoformat(), "last": max(spans[k]).isoformat(),
                               "history_periods": h} for h, k in history]}
     if not horizon:
