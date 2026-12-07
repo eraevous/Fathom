@@ -11,3 +11,9 @@ Where the spec is silent, I took the narrower reading. Each item is the implemen
 5. **S2 recomputes W4** and shows the same detail.
 6. **T5 needs a threshold the spec doesn't give.** It signals an entity whose first-to-last history spans fewer periods (in the horizon's unit, counted as time_series counts periods) than the horizon's value. History is per declared entity, else one overall series; dates are read as W4 reads them.
 7. **T5 without a horizon** still reports history, in days (the spec names no unit for this case), with `status: not_applicable` for the comparison and a `horizon` question.
+
+## After Codex's review of f2a00bd (2026-12-07)
+
+- S3 counts a correlogram only when time_series found an estimable supported lag; a computed correlogram whose signal is "not estimable" no longer yields `no_signal` (R2, R6).
+- T5 reads the time column with its declared `date_format` (and `frame_rate`) through time_series' own parser, so a DMY column isn't dropped. W4 (and so S2) still read dates with the unhinted parser, as merged in slice 2; changing W4 is outside this slice and is noted for a follow-up.
+- T5 keeps every entity's first and last date, history length and horizon comparison in the artifact (`per_entity`); the finding text stays bounded to five examples.

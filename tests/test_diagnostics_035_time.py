@@ -103,3 +103,28 @@ def test_time_checks_are_gated_and_worded_without_verdicts(tmp_path):
     found = [f for f in json.loads(one)["findings"] if f.get("rule", "").startswith("diagnostic")]
     assert {"diagnostics-S1", "diagnostics-S3"} <= {f["id"] for f in found}
     assert not any(BANNED.search(f["message"] + f["uncertainty"]) or "stationary," in f["message"] for f in found)
+
+
+def test_s3_counts_only_correlograms_with_an_estimable_supported_lag(tmp_path):
+    """Codex P2 on f2a00bd: 30 rows 12 days apart, max_lag 5 -> time_series says 'not estimable'; S3 must not say no_signal."""
+    rows = [["a", (START + timedelta(days=12 * i)).isoformat(), f"{i % 3}", "train"] for i in range(30)]
+    data = write(tmp_path, ["shop", "day", "sales", "fold"], rows)
+    c = cfg()
+    c["time_series"][0]["max_lag"] = 5
+    s3 = results(profile(data, c).document)["S3"]
+    assert s3["status"] == "insufficient_data" and s3["correlograms_with_an_estimable_supported_lag"] == 0
+    assert s3["correlograms"][0]["status"] == "not estimable"
+
+
+def test_t5_reads_the_declared_date_format_and_keeps_every_entity(tmp_path):
+    """Codex P2s on f2a00bd: DMY dates parse as time_series parses them; per-entity history stays in the artifact."""
+    days = [START + timedelta(days=i) for i in range(0, 60, 3)]
+    rows = [[e, d.strftime("%d/%m/%Y"), "1", "train"] for e, n in (("a", 20), ("b", 2), ("c", 1)) for d in days[:n]]
+    data = write(tmp_path, ["shop", "day", "sales", "fold"], rows)
+    c = cfg(series=False, entity="shop", horizon={"value": 7, "unit": "day"})
+    c["columns"] = {"day": {"date_format": "DMY"}}
+    t5 = results(profile(data, c).document)["T5"]
+    assert t5["status"] == "signal" and t5["undated_rows"] == 0
+    per = {p["entity"]: p for p in t5["per_entity"]}
+    assert per["a"]["history_periods"] == 58 and not per["a"]["shorter_than_horizon"]
+    assert per["b"]["history_periods"] == 4 and per["c"]["shorter_than_horizon"] and t5["entities_shorter_than_horizon"] == 2

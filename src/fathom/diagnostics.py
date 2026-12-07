@@ -27,7 +27,7 @@ from collections import Counter, defaultdict
 from .identifiers import is_identifier
 from .parsing import finite_number, parse_date, parse_datetime
 from .target import CATEGORY, NUMERIC, cell
-from .timeseries import span_periods
+from .timeseries import parse_time, span_periods
 from .type_pairs import spearman
 
 TASKS = ("classification", "regression", "count", "forecast")
@@ -197,7 +197,7 @@ REGISTRY = (
      "finding": "observation"},
     {"id": "T5", "title": "Horizon and history", "tasks": ("forecast",), "families": "any",
      "roles": ("time",), "inputs": "the declared time (per declared entity, else overall) and diagnostics.horizon",
-     "computation": ("first and last dated row per entity; history length as the periods it spans in the horizon's unit "
+     "computation": ("first and last dated row per entity, read with the time column's declared date_format as time_series reads it; history length as the periods it spans in the horizon's unit "
                      "(days when no horizon is declared)"),
      "threshold": "an entity whose history spans fewer periods than the horizon",
      "limitations": ("history length counts periods from first to last row, not observed periods; gaps and repeated "
@@ -996,24 +996,27 @@ def s3(entry):
     for g in entry["groups"]:
         for x in g["granularities"]:
             corr = x["wavelength"]["values"]
-            computed += corr["status"] == "computed"
+            estimable = corr["status"] == "computed" and corr.get("signal") != "not estimable"
+            computed += estimable
             outside = [d["lag"] for d in corr.get("lags", []) if d["supported"] and d["acf"] is not None
                        and d["family_band"] is not None and abs(d["acf"]) > d["family_band"]]
             hit = hit or bool(outside)
-            groups.append({"group": g["group"], "granularity": x["granularity"], "status": corr["status"],
+            groups.append({"group": g["group"], "granularity": x["granularity"],
+                           "status": corr["status"] if estimable or corr["status"] != "computed" else "not estimable",
                            "max_lag": corr["max_lag"], "supported_max_lag": corr["supported_max_lag"],
                            "lags_outside_family_band": outside,
                            "significant_acf_lags": corr.get("significant_acf_lags", []),
                            "calendar_lags": x["wavelength"]["calendar_lags"]})
     if not computed:
-        return "insufficient_data", {"correlograms_computed": 0, "minimum": 1, "correlograms": len(groups)}
-    detail = {"checked": f"{computed} of {len(groups)} correlograms (group by granularity), up to each one's max_lag",
+        return "insufficient_data", {"correlograms_with_an_estimable_supported_lag": 0, "minimum": 1, "correlograms": groups}
+    detail = {"checked": f"{computed} of {len(groups)} correlograms (group by granularity) with an estimable supported lag, up to each one's max_lag",
               "correlograms": groups}
     return ("signal" if hit else "no_signal"), detail
 
 
-def t5(rows, index, block):
+def t5(rows, index, block, cfg):
     ti, horizon = index[block["time"]], block.get("horizon")
+    declared = cfg.get("columns", {}).get(block["time"], {})
     ei = index[block["entity"]] if "entity" in block else None
     unit = horizon["unit"] if horizon else "day"
     spans, undated, no_entity = defaultdict(list), 0, 0
@@ -1021,11 +1024,11 @@ def t5(rows, index, block):
         if ei is not None and r[ei] is None:
             no_entity += 1
             continue
-        at = moment(r[ti]) if r[ti] is not None else None
+        at = parse_time(r[ti], declared.get("date_format"), declared.get("frame_rate")) if r[ti] is not None else None
         if at is None:
             undated += 1
         else:
-            spans[r[ei] if ei is not None else "(all rows)"].append(at)
+            spans[r[ei] if ei is not None else "(all rows)"].append(at[0])
     if not spans:
         return "insufficient_data", {"dated_rows": 0, "minimum": 1, "undated_rows": undated}
     history = sorted((span_periods(min(v), max(v), unit), k) for k, v in spans.items())
@@ -1033,11 +1036,15 @@ def t5(rows, index, block):
     detail = {"checked": f"{sum(map(len, spans.values()))} dated rows in {len(spans)} " + ("entities" if ei is not None else "series"),
               "unit": unit, "unit_basis": "declared horizon" if horizon else "no horizon declared; days shown",
               "entities": len(spans), "history_periods": {"min": lengths[0], "median": statistics.median(lengths), "max": lengths[-1]},
-              "undated_rows": undated, "rows_without_entity": no_entity}
+              "undated_rows": undated, "rows_without_entity": no_entity,
+              "per_entity": [{"entity": str(k), "first": min(spans[k]).isoformat(), "last": max(spans[k]).isoformat(),
+                              "history_periods": h} for h, k in history]}
     if not horizon:
         return "not_applicable", {**detail, "reason": (f"the history comparison needs diagnostics.horizon (history spans "
                                                       f"{lengths[0]} to {lengths[-1]} days)")}
     short = [k for h, k in history if h < horizon["value"]]
+    for item in detail["per_entity"]:
+        item["shorter_than_horizon"] = item["history_periods"] < horizon["value"]
     detail.update(horizon=dict(horizon), entities_shorter_than_horizon=len(short), example_entities=[str(k) for k in short[:EXAMPLES]])
     return ("signal" if short else "no_signal"), detail
 
@@ -1065,7 +1072,7 @@ CHECKS = {"W1": lambda ctx: w1(ctx["rows"], ctx["index"], ctx["features"], ctx["
           "S1": lambda ctx: s1(ctx["series"]),
           "S2": lambda ctx: w4(ctx["rows"], ctx["index"], ctx["split"], ctx["time"]),
           "S3": lambda ctx: s3(ctx["series"]),
-          "T5": lambda ctx: t5(ctx["rows"], ctx["index"], ctx["block"])}
+          "T5": lambda ctx: t5(ctx["rows"], ctx["index"], ctx["block"], ctx["cfg"])}
 
 ASK = {"target": "Declare `target` to run {ids}.",
        "task": "Declare `diagnostics.task` (one of classification, regression, count, forecast) to run {ids}; Fathom does not infer the task.",
@@ -1086,7 +1093,7 @@ def run(rows, columns, cfg, block, temporal=None):
     declared = {"target": cfg.get("target"), "task": block.get("task"),
                 **{k: block.get(k) for k in ("split", "entity", "time")}, "series": matching_series(temporal, block)}
     ctx = {"rows": rows, "columns": columns, "index": index, "features": features, "block": block,
-           "seed": cfg.get("sample_seed", 0), **declared}
+           "seed": cfg.get("sample_seed", 0), "cfg": cfg, **declared}
     results, missing = [], defaultdict(list)
     for row in REGISTRY:
         if declared["task"] is not None and declared["task"] not in row["tasks"]:
