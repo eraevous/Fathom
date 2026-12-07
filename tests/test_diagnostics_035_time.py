@@ -201,3 +201,18 @@ def test_t5_leaves_out_entities_that_mix_clock_bases(tmp_path):
     only = write(tmp_path, ["shop", "day", "sales", "fold"], rows[:2], "tz1.csv")
     alone = results(profile(only, cfg(series=False, entity="shop", horizon={"value": 2, "unit": "day"})).document)["T5"]
     assert alone["status"] == "insufficient_data" and alone["mixed_clock_entity_count"] == 1
+
+
+def test_t5_declines_a_unit_finer_than_the_column_resolves(tmp_path):
+    """Codex P2 on 9135780: YEAR dates can't give monthly history; date-only values can't give hours."""
+    years = write(tmp_path, ["shop", "day", "sales", "fold"], [["a", "2023", "1", "train"], ["a", "2024", "1", "train"]], "y.csv")
+    c = cfg(series=False, horizon={"value": 12, "unit": "month"})
+    c["columns"] = {"day": {"date_format": "YEAR"}}
+    month = results(profile(years, c).document)["T5"]
+    assert month["status"] == "insufficient_data" and "annual precision" in month["unsupported_unit_reason"]
+    c["diagnostics"]["horizon"] = {"value": 1, "unit": "year"}
+    assert results(profile(years, c).document)["T5"]["history_periods"]["max"] == 2
+    del c["diagnostics"]["horizon"]
+    assert results(profile(years, c).document)["T5"]["unit"] == "year"
+    hours = results(profile(daily(tmp_path, n=5), cfg(series=False, horizon={"value": 3, "unit": "hour"})).document)["T5"]
+    assert hours["status"] == "insufficient_data" and hours["rows_without_time_of_day"] == 5

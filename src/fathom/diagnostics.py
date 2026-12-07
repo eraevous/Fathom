@@ -202,7 +202,7 @@ REGISTRY = (
     {"id": "T5", "title": "Horizon and history", "tasks": ("forecast",), "families": "any",
      "roles": ("time",), "inputs": "the declared time (per declared entity, else overall) and diagnostics.horizon",
      "computation": ("first and last dated row per entity, read with the time column's declared date_format as time_series reads it, leaving out entities whose rows mix clock bases (UTC offsets, or offsets and naive times) as time_series does; history length as the periods it spans in the horizon's unit "
-                     "(days when no horizon is declared)"),
+                     "(days when no horizon is declared, years for a YEAR column); a unit finer than the column's precision is insufficient_data, as in time_series"),
      "threshold": "an entity whose history spans fewer periods than the horizon",
      "limitations": ("history length counts periods from first to last row, not observed periods; gaps and repeated "
                      "timestamps are S1's evidence; the comparison needs a declared horizon and is never assumed"),
@@ -1024,10 +1024,15 @@ def t5(rows, index, block, cfg):
     ei = index[block["entity"]] if "entity" in block else None
     unit = horizon["unit"] if horizon else "day"
     fmt, rate = declared.get("date_format"), declared.get("frame_rate")
+    if fmt == "YEAR" and not horizon:
+        unit = "year"  # as time_series: annual precision resolves years only
+    if fmt == "YEAR" and unit != "year":
+        return "insufficient_data", {"dated_rows": 0, "minimum": 1, "unsupported_unit_reason":
+                                     f"YEAR has annual precision; a horizon in {unit}s can't be resolved; use year"}
     if rate is not None:  # time_series declines frame-based chronology; so does T5
         return "insufficient_data", {"dated_rows": 0, "minimum": 1, "unsupported_clock_reason":
                                      "frame-based chronology is not converted to wall-clock time"}
-    spans, bases, undated, no_entity = defaultdict(list), defaultdict(set), 0, 0
+    spans, bases, undated, no_entity, untimed = defaultdict(list), defaultdict(set), 0, 0, 0
     for r in rows:
         if ei is not None and r[ei] is None:
             no_entity += 1
@@ -1038,8 +1043,12 @@ def t5(rows, index, block, cfg):
         else:
             key = r[ei] if ei is not None else "(all rows)"
             spans[key].append(at[0])
+            untimed += not at[1]
             basis = parse_temporal(r[ti], fmt)["clock_basis"]
             bases[key].add("naive" if basis == "calendar" else basis)
+    if unit == "hour" and untimed:
+        return "insufficient_data", {"dated_rows": 0, "minimum": 1, "rows_without_time_of_day": untimed,
+                                     "unsupported_unit_reason": "timestamps lack a time of day; a horizon in hours can't be resolved"}
     mixed = sorted(str(k) for k in spans if len(bases[k]) > 1)  # as time_series: mixed clock bases are not ordered together
     for k in [k for k in spans if len(bases[k]) > 1]:
         del spans[k]
@@ -1051,7 +1060,7 @@ def t5(rows, index, block, cfg):
     history = sorted((span_periods(min(v), max(v), unit), k) for k, v in spans.items())
     lengths = [h for h, _ in history]
     detail = {"checked": f"{sum(map(len, spans.values()))} dated rows in {len(spans)} " + ("entities" if ei is not None else "series"),
-              "unit": unit, "unit_basis": "declared horizon" if horizon else "no horizon declared; days shown",
+              "unit": unit, "unit_basis": "declared horizon" if horizon else f"no horizon declared; {unit}s shown",
               "entities": len(spans), "history_periods": {"min": lengths[0], "median": statistics.median(lengths), "max": lengths[-1]},
               "undated_rows": undated, "rows_without_entity": no_entity,
               "mixed_clock_entity_count": len(mixed), "mixed_clock_entities": mixed[:EXAMPLES],
@@ -1059,7 +1068,7 @@ def t5(rows, index, block, cfg):
                               "history_periods": h} for h, k in history]}
     if not horizon:
         return "not_applicable", {**detail, "reason": (f"the history comparison needs diagnostics.horizon (history spans "
-                                                      f"{lengths[0]} to {lengths[-1]} days)")}
+                                                      f"{lengths[0]} to {lengths[-1]} {unit}s)")}
     short = [k for h, k in history if h < horizon["value"]]
     for item in detail["per_entity"]:
         item["shorter_than_horizon"] = item["history_periods"] < horizon["value"]
