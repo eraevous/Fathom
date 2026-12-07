@@ -1,0 +1,13 @@
+# Intent: spec 035 slice 4b (time-series family S1, S2, S3; forecast task T5)
+
+Author: claude:fathom#wake-2026-12-07-01 · Reviewer: none yet · model=claude-opus-5-5
+
+Where the spec is silent, I took the narrower reading. Each item is the implementer's reading (unconfirmed), for Zach to adjust:
+
+1. **Stacked on #98** (035 slice 4a, head 58ee4f3), under DEC-261: #98 has Codex's review with no blocking findings and API Kate's verification. Both slices add registry rows and branches to the same functions, so a branch from main would conflict with #98 on every hunk.
+2. **"Reused from `time_series`" means a declared entry is required.** S1 and S3 read the `time_series` entry whose `time` is the diagnostics time and whose `by` is the diagnostics entity (or no `by` when no entity is declared). Without one they are `not_applicable` and a `series` question asks for it. They don't parse the clock or build periods themselves, so the series' own choices (granularities, top_n, max_lag) apply, and only its analysed groups are reported (rows in other groups are counted).
+3. **S1's gaps** are periods in the span with no value (values mode) or no recorded event (events mode), named separately; in events mode an empty period can be a true zero, which the limitation says.
+4. **S3 signals** when a supported lag's ACF is outside time_series' own family-wise band. It reports lags only up to the entry's max_lag and gives no stationarity verdict.
+5. **S2 recomputes W4** and shows the same detail.
+6. **T5 needs a threshold the spec doesn't give.** It signals an entity whose first-to-last history spans fewer periods (in the horizon's unit, counted as time_series counts periods) than the horizon's value. History is per declared entity, else one overall series; dates are read as W4 reads them.
+7. **T5 without a horizon** still reports history, in days (the spec names no unit for this case), with `status: not_applicable` for the comparison and a `horizon` question.
