@@ -217,7 +217,7 @@ def profile(data: GuideDataFrame, config: dict | None = None) -> ProfilingResult
             finding("reshape" + suffix, kind, message, [{"path": "source.reshape", "value": data.source["reshape"]}],
                     "Counted while reshaping the table as read; the file on disk is unchanged.", "rule:reshape-v1", rule="declared_reshape")
     from .diagnostics import run as run_diagnostics, emit as emit_diagnostics
-    diagnostics = run_diagnostics(rows, columns, cfg, cfg.get("diagnostics"))
+    diagnostics = run_diagnostics(rows, columns, cfg, cfg.get("diagnostics"), temporal_structure)
     emit_diagnostics(diagnostics, finding)
     for f in findings:
         rule=f.get('rule')

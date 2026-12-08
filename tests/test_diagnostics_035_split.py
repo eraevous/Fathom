@@ -98,7 +98,7 @@ def test_gate_family_and_missing_roles(tmp_path):
     asks = {q["role"]: q["unlocks"] for q in doc["diagnostics"]["questions"]}
     assert asks == {"entity": ["W3"], "time": ["W4"]}
     forecast = profile(data, {"target": "label", "diagnostics": {"task": "forecast", "split": SPLIT}}).document
-    assert {q["role"]: q["unlocks"] for q in forecast["diagnostics"]["questions"]}["time"] == ["W4"]
+    assert {q["role"]: q["unlocks"] for q in forecast["diagnostics"]["questions"]}["time"] == ["W4", "T5"]  # T5 (slice 4b)
 
 
 def test_empty_side_and_undated_rows_are_insufficient(tmp_path):

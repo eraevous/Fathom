@@ -10,7 +10,11 @@ Slice 3: the linear and tree families: L1 (design rank and conditioning), L2 (sp
 separation in the data), E1 (rare-level support), E2 (identifier-like features) and E3 (missingness against
 the target). Each reports a condition of this table for the family; none ranks families or says which to use (R5).
 Slice 4a: the distance family: K1 (scale dominance), K2 (duplicates and zero distances), K3 (distance
-concentration on a fixed sample) and K4 (metric compatibility). The time-series checks (S1-S3, T5) follow in 4b.
+concentration on a fixed sample) and K4 (metric compatibility).
+Slice 4b: the time-series family and the forecast task: S1 (ordering and cadence) and S3 (bounded lag and season)
+reuse the evidence of the matching `time_series` declaration instead of reading the clock again; S2 repeats W4
+in this section; T5 (horizon and history) sets each entity's history beside the declared horizon. None of them
+gives a stationarity verdict or searches lags beyond the declared max_lag.
 Every check reads the table alone; nothing here estimates a model (R3). Nothing runs unless
 `diagnostics` is declared.
 """
@@ -23,6 +27,7 @@ from collections import Counter, defaultdict
 from .identifiers import is_identifier
 from .parsing import finite_number, parse_date, parse_datetime
 from .target import CATEGORY, NUMERIC, cell
+from .timeseries import parse_temporal, parse_time, span_periods
 from .type_pairs import spearman
 
 TASKS = ("classification", "regression", "count", "forecast")
@@ -171,6 +176,37 @@ REGISTRY = (
                      "each with whether its type or role is inferred or human-declared"),
      "threshold": "any such feature", "limitations": "names the features only; it does not choose an encoding",
      "finding": "observation"},
+    {"id": "S1", "title": "Ordering and cadence", "tasks": TASKS, "families": ("time_series",),
+     "roles": ("time", "series"), "inputs": "the observation process and periods of the `time_series` entry for the declared time (and entity)",
+     "computation": ("per analysed group: rows that repeat an earlier timestamp, the native interarrival summary, and per "
+                     "granularity the periods in the span with no value or no recorded event"),
+     "threshold": "any repeated timestamp or any period in the span without a value or event",
+     "limitations": ("reuses time_series as declared: only its analysed groups (top_n) and granularities; a period with no "
+                     "event can be a true zero rather than a gap"),
+     "finding": "observation"},
+    {"id": "S2", "title": "Split respects time", "tasks": TASKS, "families": ("time_series",),
+     "roles": ("split", "time"), "inputs": "as W4", "computation": "W4, shown again in the time-series section",
+     "threshold": "as W4",
+     "limitations": ("as W4; unresolved: W4 reads dates without the time column's declared date_format, so a spelling "
+                     "only that format disambiguates is counted as undated here, unlike in S1, S3 and T5"),
+     "finding": "observation"},
+    {"id": "S3", "title": "Bounded lag and season", "tasks": TASKS, "families": ("time_series",),
+     "roles": ("time", "series"), "inputs": "the value correlogram of the `time_series` entry for the declared time (and entity)",
+     "computation": ("per analysed group and granularity: the ACF lags outside the family-wise band and the calendar lags, "
+                     "up to the declared or default max_lag; no lag beyond it"),
+     "threshold": "time_series' own family-wise band over the supported lags",
+     "limitations": ("reuses time_series as declared: only its analysed groups (top_n) and granularities; autocorrelation "
+                     "describes this series as recorded; it is not a stationarity test and says nothing about how a split "
+                     "or a model should treat it"),
+     "finding": "observation"},
+    {"id": "T5", "title": "Horizon and history", "tasks": ("forecast",), "families": "any",
+     "roles": ("time",), "inputs": "the declared time (per declared entity, else overall) and diagnostics.horizon",
+     "computation": ("first and last dated row per entity, read with the time column's declared date_format as time_series reads it, leaving out entities whose rows mix clock bases (UTC offsets, or offsets and naive times) or hold a standalone time of day, as time_series does; history length as the periods it spans in the horizon's unit "
+                     "(days when no horizon is declared, years for a YEAR column); a unit finer than the column's precision is insufficient_data, as in time_series"),
+     "threshold": "an entity whose history spans fewer periods than the horizon",
+     "limitations": ("history length counts periods from first to last row, not observed periods; gaps and repeated "
+                     "timestamps are S1's evidence; the comparison needs a declared horizon and is never assumed"),
+     "finding": "observation, then question"},
 )
 
 
@@ -934,6 +970,130 @@ def k4(index, columns, features):
     return ("signal" if hits else "no_signal"), detail
 
 
+def matching_series(temporal, block):
+    """The time_series entry declared on the diagnostics time (grouped by the entity when one is declared)."""
+    if not temporal or "time" not in block:
+        return None
+    return next((e for e in temporal.get("series", []) if e["time"] == block["time"] and e["by"] == block.get("entity")), None)
+
+
+def s1(entry):
+    groups, hit = [], False
+    for g in entry["groups"]:
+        p = g["observation_process"]
+        grains = [{"granularity": x["granularity"], "periods_in_span": x["periods_in_span"],
+                   "periods_without_value": x["missing_periods"], "periods_without_event": x["no_recorded_event_periods"]}
+                  for x in g["granularities"]]
+        hit = hit or p["duplicate_timestamp_rows"] > 0 or any(x["periods_without_value"] or x["periods_without_event"] for x in grains)
+        groups.append({"group": g["group"], "rows_with_time": p["rows_with_parsed_time"],
+                       "repeated_timestamp_rows": p["duplicate_timestamp_rows"],
+                       "interarrival_seconds": p["native_interarrival_seconds"], "granularities": grains})
+    if not any(g["rows_with_time"] for g in groups):
+        return "insufficient_data", {"rows_with_time": 0, "minimum": 1}
+    detail = {"checked": f"{len(groups)} analysed group(s) of the time_series entry on {entry['time']}",
+              "groups": groups, "rows_in_unanalysed_groups": entry.get("rows_in_other_groups", 0)}
+    return ("signal" if hit else "no_signal"), detail
+
+
+def s3(entry):
+    groups, computed, hit = [], 0, False
+    for g in entry["groups"]:
+        for x in g["granularities"]:
+            corr = x["wavelength"]["values"]
+            estimable = corr["status"] == "computed" and corr.get("signal") != "not estimable"
+            computed += estimable
+            outside = [d["lag"] for d in corr.get("lags", []) if d["supported"] and d["acf"] is not None
+                       and d["family_band"] is not None and abs(d["acf"]) > d["family_band"]]
+            hit = hit or bool(outside)
+            groups.append({"group": g["group"], "granularity": x["granularity"],
+                           "status": corr["status"] if estimable or corr["status"] != "computed" else "not estimable",
+                           "max_lag": corr["max_lag"], "supported_max_lag": corr["supported_max_lag"],
+                           "lags_outside_family_band": outside,
+                           "significant_acf_lags": corr.get("significant_acf_lags", []),
+                           "calendar_lags": x["wavelength"]["calendar_lags"]})
+    if not computed:
+        return "insufficient_data", {"correlograms_with_an_estimable_supported_lag": 0, "minimum": 1, "correlograms": groups}
+    detail = {"checked": f"{computed} of {len(groups)} correlograms (group by granularity) with an estimable supported lag, up to each one's max_lag",
+              "correlograms": groups}
+    return ("signal" if hit else "no_signal"), detail
+
+
+def t5(rows, index, block, cfg):
+    ti, horizon = index[block["time"]], block.get("horizon")
+    declared = cfg.get("columns", {}).get(block["time"], {})
+    ei = index[block["entity"]] if "entity" in block else None
+    unit = horizon["unit"] if horizon else "day"
+    fmt, rate = declared.get("date_format"), declared.get("frame_rate")
+    if fmt == "YEAR" and not horizon:
+        unit = "year"  # as time_series: annual precision resolves years only
+    if fmt == "YEAR" and unit != "year":
+        return "insufficient_data", {"dated_rows": 0, "minimum": 1, "unsupported_unit_reason":
+                                     f"YEAR has annual precision; a horizon in {unit}s can't be resolved; use year"}
+    if rate is not None:  # time_series declines frame-based chronology; so does T5
+        return "insufficient_data", {"dated_rows": 0, "minimum": 1, "unsupported_clock_reason":
+                                     "frame-based chronology is not converted to wall-clock time"}
+    spans, bases, undated, no_entity, untimed, clock_only = defaultdict(list), defaultdict(set), 0, 0, Counter(), Counter()
+    for r in rows:
+        if ei is not None and r[ei] is None:
+            no_entity += 1
+            continue
+        key = r[ei] if ei is not None else "(all rows)"
+        reading = parse_temporal(r[ti], fmt) if r[ti] is not None else None
+        if reading is not None and reading["kind"] == "time":
+            clock_only[key] += 1  # as time_series: a standalone time of day has no calendar date
+            continue
+        at = parse_time(r[ti], fmt) if r[ti] is not None else None
+        if at is None:
+            undated += 1
+        else:
+            spans[key].append(at[0])
+            untimed[key] += not at[1]
+            basis = parse_temporal(r[ti], fmt)["clock_basis"]
+            bases[key].add("naive" if basis == "calendar" else basis)
+    timeonly = sorted(str(k) for k in clock_only)  # as time_series per group: the entity is declined, not read from its dated rows
+    for k in [k for k in spans if k in clock_only]:
+        del spans[k]
+    if timeonly and not spans:
+        return "insufficient_data", {"eligible_entities": 0, "minimum": 1, "time_only_entity_count": len(timeonly),
+                                     "time_only_entities": timeonly[:EXAMPLES], "rows_with_time_only": sum(clock_only.values()),
+                                     "unsupported_clock_reason": "a standalone time of day has no calendar date", "undated_rows": undated}
+    dateonly = sorted(str(k) for k in spans if untimed[k]) if unit == "hour" else []  # per entity, as time_series per group
+    if unit == "hour":
+        for k in [k for k in spans if untimed[k]]:
+            del spans[k]
+        if not spans:
+            return "insufficient_data", {"dated_rows": 0, "minimum": 1, "rows_without_time_of_day": sum(untimed.values()),
+                                         "date_only_entity_count": len(dateonly), "date_only_entities": dateonly[:EXAMPLES],
+                                         "unsupported_unit_reason": "timestamps lack a time of day; a horizon in hours can't be resolved"}
+    mixed = sorted(str(k) for k in spans if len(bases[k]) > 1)  # as time_series: mixed clock bases are not ordered together
+    for k in [k for k in spans if len(bases[k]) > 1]:
+        del spans[k]
+    if mixed and not spans:
+        return "insufficient_data", {"eligible_entities": 0, "minimum": 1, "mixed_clock_entities": mixed[:EXAMPLES],
+                                     "mixed_clock_entity_count": len(mixed), "undated_rows": undated}
+    if not spans:
+        return "insufficient_data", {"dated_rows": 0, "minimum": 1, "undated_rows": undated}
+    history = sorted((span_periods(min(v), max(v), unit), k) for k, v in spans.items())
+    lengths = [h for h, _ in history]
+    detail = {"checked": f"{sum(map(len, spans.values()))} dated rows in {len(spans)} " + ("entities" if ei is not None else "series"),
+              "unit": unit, "unit_basis": "declared horizon" if horizon else f"no horizon declared; {unit}s shown",
+              "entities": len(spans), "history_periods": {"min": lengths[0], "median": statistics.median(lengths), "max": lengths[-1]},
+              "undated_rows": undated, "rows_without_entity": no_entity,
+              "mixed_clock_entity_count": len(mixed), "mixed_clock_entities": mixed[:EXAMPLES],
+              **({"date_only_entity_count": len(dateonly), "date_only_entities": dateonly[:EXAMPLES]} if dateonly else {}),
+              **({"time_only_entity_count": len(timeonly), "time_only_entities": timeonly[:EXAMPLES]} if timeonly else {}),
+              "per_entity": [{"entity": str(k), "first": min(spans[k]).isoformat(), "last": max(spans[k]).isoformat(),
+                              "history_periods": h} for h, k in history]}
+    if not horizon:
+        return "not_applicable", {**detail, "reason": (f"the history comparison needs diagnostics.horizon (history spans "
+                                                      f"{lengths[0]} to {lengths[-1]} {unit}s)")}
+    short = [k for h, k in history if h < horizon["value"]]
+    for item in detail["per_entity"]:
+        item["shorter_than_horizon"] = item["history_periods"] < horizon["value"]
+    detail.update(horizon=dict(horizon), entities_shorter_than_horizon=len(short), example_entities=[str(k) for k in short[:EXAMPLES]])
+    return ("signal" if short else "no_signal"), detail
+
+
 CHECKS = {"W1": lambda ctx: w1(ctx["rows"], ctx["index"], ctx["features"], ctx["target"]),
           "W5": lambda ctx: w5(ctx["rows"], ctx["index"], ctx["columns"], ctx["features"], ctx["target"], ctx["task"]),
           "T1": lambda ctx: t1(ctx["rows"], ctx["index"], ctx["columns"], ctx["target"]),
@@ -953,25 +1113,32 @@ CHECKS = {"W1": lambda ctx: w1(ctx["rows"], ctx["index"], ctx["features"], ctx["
           "K1": lambda ctx: k1(ctx["rows"], ctx["index"], ctx["columns"], ctx["features"]),
           "K2": lambda ctx: k2(ctx["rows"], ctx["index"], ctx["features"]),
           "K3": lambda ctx: k3(ctx["rows"], ctx["index"], ctx["columns"], ctx["features"], ctx["seed"]),
-          "K4": lambda ctx: k4(ctx["index"], ctx["columns"], ctx["features"])}
+          "K4": lambda ctx: k4(ctx["index"], ctx["columns"], ctx["features"]),
+          "S1": lambda ctx: s1(ctx["series"]),
+          "S2": lambda ctx: w4(ctx["rows"], ctx["index"], ctx["split"], ctx["time"]),
+          "S3": lambda ctx: s3(ctx["series"]),
+          "T5": lambda ctx: t5(ctx["rows"], ctx["index"], ctx["block"], ctx["cfg"])}
 
 ASK = {"target": "Declare `target` to run {ids}.",
        "task": "Declare `diagnostics.task` (one of classification, regression, count, forecast) to run {ids}; Fathom does not infer the task.",
        "time": "Declare `diagnostics.time` to check temporal ordering, history and cadence; no time-series check runs without it.",
        "split": "Declare `diagnostics.split` ({{column, train, evaluation}}) to run {ids}; Fathom does not guess which rows are held out.",
-       "entity": "Declare `diagnostics.entity` to run {ids}; Fathom does not guess which column identifies an entity."}
+       "entity": "Declare `diagnostics.entity` to run {ids}; Fathom does not guess which column identifies an entity.",
+       "series": ("Declare a `time_series` entry on the diagnostics time (with `by` set to the diagnostics entity, if one is "
+                  "declared) to run {ids}; these checks reuse its evidence."),
+       "horizon": "Declare `diagnostics.horizon` ({{value, unit}}) to set history beside it in {ids}; Fathom never assumes a horizon."}
 
 
-def run(rows, columns, cfg, block):
+def run(rows, columns, cfg, block, temporal=None):
     """Run every registered check through the context gate; each ends in exactly one status."""
     if block is None:
         return None
     index = {c["name"]: i for i, c in enumerate(columns)}
     features, basis = feature_set(columns, cfg, block)
     declared = {"target": cfg.get("target"), "task": block.get("task"),
-                **{k: block.get(k) for k in ("split", "entity", "time")}}
+                **{k: block.get(k) for k in ("split", "entity", "time")}, "series": matching_series(temporal, block)}
     ctx = {"rows": rows, "columns": columns, "index": index, "features": features, "block": block,
-           "seed": cfg.get("sample_seed", 0), **declared}
+           "seed": cfg.get("sample_seed", 0), "cfg": cfg, **declared}
     results, missing = [], defaultdict(list)
     for row in REGISTRY:
         if declared["task"] is not None and declared["task"] not in row["tasks"]:
@@ -997,6 +1164,8 @@ def run(rows, columns, cfg, block):
         except Exception as error:  # R2: a failed computation is its own status; the run continues
             status, detail = "failed", {"error": type(error).__name__}
         results.append(result(row, status, **detail))
+        if row["id"] == "T5" and "horizon" not in block:  # asked whether or not history could be computed
+            missing["horizon"].append("T5")
     if (block.get("task") == "forecast" or "time_series" in block["families"]) and "time" not in block:
         missing.setdefault("time", [])
     questions = [{"role": role, "unlocks": ids, "question": ASK[role].format(ids=", ".join(ids))} for role, ids in missing.items()]
@@ -1046,6 +1215,11 @@ def figures(r):
     if r["id"] == "W3":
         p = r["rows_per_entity"]
         return f"; rows per entity min {p['min']}, median {p['median']}, max {p['max']}"
+    if r["id"] == "T5":
+        h = r["history_periods"]
+        return f"; history {h['min']} to {h['max']} {r['unit']}s, horizon {r['horizon']['value']} {r['unit']}s"
+    if r["id"] == "S2":
+        return "; as W4"
     if r["id"] == "T2":
         return f"; smallest class train {r['train']['smallest']}, evaluation {r['evaluation']['smallest']} rows"
     if r["id"] == "T3":
@@ -1128,6 +1302,25 @@ def signal_message(r):
     if r["id"] == "K4":
         return "K4 distance: features a numeric metric can't use as declared: " + "; ".join(
             f"{h['feature']} ({h['reason']}, {h['basis']})" for h in r["features"]) + "."
+    if r["id"] == "S1":
+        parts = []
+        for g in r["groups"]:
+            gaps = ", ".join(f"{x['granularity']} {x['periods_without_value'] + x['periods_without_event']} of {x['periods_in_span']}"
+                             for x in g["granularities"] if x["periods_without_value"] or x["periods_without_event"])
+            name = "" if g["group"] is None else f"{g['group']}: "
+            parts.append(name + f"{g['repeated_timestamp_rows']} rows repeat a timestamp" + (f"; periods without a value or event: {gaps}" if gaps else ""))
+        return "S1 time series: ordering and cadence evidence from time_series: " + "; ".join(parts) + "."
+    if r["id"] == "S2":
+        return "S2 time series (as W4): " + signal_message({**r, "id": "W4"})[4:]
+    if r["id"] == "S3":
+        hits = [f"{'' if c['group'] is None else str(c['group']) + ' '}{c['granularity']} lags {', '.join(map(str, c['lags_outside_family_band']))}"
+                for c in r["correlograms"] if c["lags_outside_family_band"]]
+        return ("S3 time series: autocorrelation outside the family-wise band, within each max_lag: " + "; ".join(hits)
+                + ". This describes the recorded series; it is not a stationarity test.")
+    if r["id"] == "T5":
+        return (f"T5: {r['entities_shorter_than_horizon']} of {r['entities']} " + ("entities have" if r["entities"] > 1 else "series has")
+                + f" a history shorter than the horizon of {r['horizon']['value']} {r['unit']}s, for example "
+                + ", ".join(r["example_entities"]) + f"; history spans {r['history_periods']['min']} to {r['history_periods']['max']} {r['unit']}s.")
     if r["id"] == "T1":
         return (f"T1: {len(r['under_minimum'])} of {r['classes_total']} classes have fewer than {MIN_SUPPORT} rows: "
                 + ", ".join(r["under_minimum"][:EXAMPLES]) + (" and more" if len(r["under_minimum"]) > EXAMPLES else "")
