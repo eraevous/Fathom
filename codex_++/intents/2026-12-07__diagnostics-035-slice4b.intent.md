@@ -32,3 +32,8 @@ Where the spec is silent, I took the narrower reading. Each item is the implemen
 - (Codex P2 on 9135780) T5 applies time_series' precision eligibility: a YEAR column resolves only a horizon in years (without a horizon it shows years), and date-only values don't resolve a horizon in hours; either case is `insufficient_data` with the reason.
 - Kate's round 3 (ask e93d2aade4a4) found the clock-basis fix resolved, no new blocker, and suggested non-blocking tests (aware plus naive, a declared frame_rate, different but consistent offsets across entities); not yet added.
 - (Codex P2 on 0ba4a92) Hourly precision is judged per entity, as time_series judges each group: a date-only entity is left out and named (`date_only_entities`); T5 is `insufficient_data` only when no entity remains.
+
+## After API Kate's verification of 2bf82c4 (2026-12-08, HO-FTH-20261208-3593)
+
+- Kate found both Codex precision fixes resolved and one blocker: T5 counted a standalone time of day as an undated row and read the entity from its dated rows, while time_series declines such a group. T5 now leaves that entity out and names it (`time_only_entities`); with none left, T5 is `insufficient_data` with the reason.
+- Her non-blocking points, done: FT-DX35-C5@7 says years for a YEAR column and lists the exclusions; the all-date-only early return now names its entities.

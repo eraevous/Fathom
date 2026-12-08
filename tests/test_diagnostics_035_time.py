@@ -226,3 +226,16 @@ def test_t5_hourly_precision_is_judged_per_entity(tmp_path):
     data = write(tmp_path, ["shop", "day", "sales", "fold"], rows, "hr.csv")
     t5 = results(profile(data, cfg(series=False, entity="shop", horizon={"value": 3, "unit": "hour"})).document)["T5"]
     assert t5["status"] == "signal" and t5["date_only_entities"] == ["dated"] and [p["entity"] for p in t5["per_entity"]] == ["timed"]
+
+
+def test_t5_declines_an_entity_holding_a_standalone_time_of_day(tmp_path):
+    """API Kate on 2bf82c4 (HO-FTH-20261208-3593): time_series declines a group with a bare time; T5 leaves it out."""
+    rows = [["clock", "2024-01-01", "1", "train"], ["clock", "2024-01-09", "1", "train"], ["clock", "10:30", "1", "train"],
+            ["plain", "2024-01-01", "1", "train"], ["plain", "2024-01-03", "1", "train"]]
+    data = write(tmp_path, ["shop", "day", "sales", "fold"], rows, "t.csv")
+    t5 = results(profile(data, cfg(series=False, entity="shop", horizon={"value": 5, "unit": "day"})).document)["T5"]
+    assert t5["status"] == "signal" and t5["time_only_entities"] == ["clock"] and t5["entities"] == 1
+    assert [p["entity"] for p in t5["per_entity"]] == ["plain"]
+    alone = write(tmp_path, ["shop", "day", "sales", "fold"], rows[:3], "t1.csv")
+    a = results(profile(alone, cfg(series=False, entity="shop", horizon={"value": 5, "unit": "day"})).document)["T5"]
+    assert a["status"] == "insufficient_data" and a["time_only_entities"] == ["clock"] and a["rows_with_time_only"] == 1

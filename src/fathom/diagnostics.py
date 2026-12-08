@@ -201,7 +201,7 @@ REGISTRY = (
      "finding": "observation"},
     {"id": "T5", "title": "Horizon and history", "tasks": ("forecast",), "families": "any",
      "roles": ("time",), "inputs": "the declared time (per declared entity, else overall) and diagnostics.horizon",
-     "computation": ("first and last dated row per entity, read with the time column's declared date_format as time_series reads it, leaving out entities whose rows mix clock bases (UTC offsets, or offsets and naive times) as time_series does; history length as the periods it spans in the horizon's unit "
+     "computation": ("first and last dated row per entity, read with the time column's declared date_format as time_series reads it, leaving out entities whose rows mix clock bases (UTC offsets, or offsets and naive times) or hold a standalone time of day, as time_series does; history length as the periods it spans in the horizon's unit "
                      "(days when no horizon is declared, years for a YEAR column); a unit finer than the column's precision is insufficient_data, as in time_series"),
      "threshold": "an entity whose history spans fewer periods than the horizon",
      "limitations": ("history length counts periods from first to last row, not observed periods; gaps and repeated "
@@ -1032,26 +1032,38 @@ def t5(rows, index, block, cfg):
     if rate is not None:  # time_series declines frame-based chronology; so does T5
         return "insufficient_data", {"dated_rows": 0, "minimum": 1, "unsupported_clock_reason":
                                      "frame-based chronology is not converted to wall-clock time"}
-    spans, bases, undated, no_entity, untimed = defaultdict(list), defaultdict(set), 0, 0, Counter()
+    spans, bases, undated, no_entity, untimed, clock_only = defaultdict(list), defaultdict(set), 0, 0, Counter(), Counter()
     for r in rows:
         if ei is not None and r[ei] is None:
             no_entity += 1
+            continue
+        key = r[ei] if ei is not None else "(all rows)"
+        reading = parse_temporal(r[ti], fmt) if r[ti] is not None else None
+        if reading is not None and reading["kind"] == "time":
+            clock_only[key] += 1  # as time_series: a standalone time of day has no calendar date
             continue
         at = parse_time(r[ti], fmt) if r[ti] is not None else None
         if at is None:
             undated += 1
         else:
-            key = r[ei] if ei is not None else "(all rows)"
             spans[key].append(at[0])
             untimed[key] += not at[1]
             basis = parse_temporal(r[ti], fmt)["clock_basis"]
             bases[key].add("naive" if basis == "calendar" else basis)
+    timeonly = sorted(str(k) for k in clock_only)  # as time_series per group: the entity is declined, not read from its dated rows
+    for k in [k for k in spans if k in clock_only]:
+        del spans[k]
+    if timeonly and not spans:
+        return "insufficient_data", {"eligible_entities": 0, "minimum": 1, "time_only_entity_count": len(timeonly),
+                                     "time_only_entities": timeonly[:EXAMPLES], "rows_with_time_only": sum(clock_only.values()),
+                                     "unsupported_clock_reason": "a standalone time of day has no calendar date", "undated_rows": undated}
     dateonly = sorted(str(k) for k in spans if untimed[k]) if unit == "hour" else []  # per entity, as time_series per group
     if unit == "hour":
         for k in [k for k in spans if untimed[k]]:
             del spans[k]
         if not spans:
             return "insufficient_data", {"dated_rows": 0, "minimum": 1, "rows_without_time_of_day": sum(untimed.values()),
+                                         "date_only_entity_count": len(dateonly), "date_only_entities": dateonly[:EXAMPLES],
                                          "unsupported_unit_reason": "timestamps lack a time of day; a horizon in hours can't be resolved"}
     mixed = sorted(str(k) for k in spans if len(bases[k]) > 1)  # as time_series: mixed clock bases are not ordered together
     for k in [k for k in spans if len(bases[k]) > 1]:
@@ -1069,6 +1081,7 @@ def t5(rows, index, block, cfg):
               "undated_rows": undated, "rows_without_entity": no_entity,
               "mixed_clock_entity_count": len(mixed), "mixed_clock_entities": mixed[:EXAMPLES],
               **({"date_only_entity_count": len(dateonly), "date_only_entities": dateonly[:EXAMPLES]} if dateonly else {}),
+              **({"time_only_entity_count": len(timeonly), "time_only_entities": timeonly[:EXAMPLES]} if timeonly else {}),
               "per_entity": [{"entity": str(k), "first": min(spans[k]).isoformat(), "last": max(spans[k]).isoformat(),
                               "history_periods": h} for h, k in history]}
     if not horizon:
