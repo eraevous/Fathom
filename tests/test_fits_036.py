@@ -76,6 +76,10 @@ def test_ols_recovers_a_planted_linear_relationship(tmp_path):
     assert f["G1"]["r2"] > 0.95 and f["G1"]["adjusted_r2"] <= f["G1"]["r2"] and f["G1"]["basis"] == "in-sample"
     assert f["preprocessing"]["categorical"]["colour"] == {"reference": "a", "levels": ["a", "b", "c"]}
     assert f["G7"]["status"] == "no_signal" and f["G7"]["condition_number"] < fx.CONDITION_LIMIT
+    std = f["preprocessing"]["standardization"]
+    assert std["applied_to_fit"].startswith("none") and "ddof 1" in std["convention"]
+    assert set(std["terms"]) == {"x", "z", "colour=b", "colour=c"} and std["target"]["sd"] > 0
+    assert abs(coef["x"]["standardized"] - coef["x"]["estimate"] * std["terms"]["x"]["sd"] / std["target"]["sd"]) < 1e-4
     by_id = {x["id"]: x for x in findings(doc)}
     assert set(by_id) == {"fits-0-G1", "fits-0-G2", "fits-0-G7"}
     assert all(x["kind"] == "observation" for x in by_id.values())
@@ -147,6 +151,14 @@ def test_targets_that_ols_cannot_use(tmp_path):
     assert f["status"] == "not_applicable" and "numeric target" in f["reason"]
     f = fit(profile(data, {"fits": {"regression": [ols(features=["x"], target="k")]}}).document)
     assert f["status"] == "insufficient_data" and "constant" in f["reason"]
+
+
+def test_overflow_ends_the_fit_as_failed(tmp_path):
+    rows = [[str(i), f"{(1 if i % 2 else -1) * 1e200 + i * 1e190:.6e}"] for i in range(40)]
+    data = write(tmp_path, ["x", "y"], rows)
+    doc = profile(data, {"fits": {"regression": [ols(features=["x"])]}}).document
+    assert fit(doc)["status"] == "failed" and fit(doc)["error"] == "ArithmeticError"
+    json.dumps(doc, allow_nan=False)
 
 
 def test_large_tables_use_a_fixed_sample(tmp_path, monkeypatch):

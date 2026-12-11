@@ -11,6 +11,7 @@ is the only engine (R6); it is imported only when a fit runs.
 """
 
 import random
+import warnings
 from collections import Counter
 
 from .identifiers import is_identifier
@@ -194,19 +195,32 @@ def ols(spec, rows, columns, index, seed):
     rinv = np.linalg.inv(r)
     se = np.sqrt(sigma2 * (rinv ** 2).sum(axis=1))
     sd_y = float(y.std(ddof=1))
-    scaled = X / np.linalg.norm(X, axis=0)
-    condition = float(np.linalg.cond(scaled))
+    condition_stored = float(np.linalg.cond(X))
+    condition = float(np.linalg.cond(X / np.linalg.norm(X, axis=0)))
     r2 = 1 - rss / tss
-    coefficients = []
+    coefficients, scaling = [], {"target": {"mean": sig(float(y.mean())), "sd": sig(sd_y)}, "terms": {}}
     for (name, x), b, s in zip(kept, beta, se):
         standardized = None if name == "(intercept)" else sig(float(b) * float(x.std(ddof=1)) / sd_y)
+        if name != "(intercept)":
+            scaling["terms"][name] = {"mean": sig(float(x.mean())), "sd": sig(float(x.std(ddof=1)))}
         coefficients.append({"term": name, "estimate": sig(float(b)), "standardized": standardized, "se": sig(float(s))})
+    numbers = [r2, rss, condition, condition_stored, *beta.tolist(), *se.tolist()]
+    if not all(np.isfinite(numbers)):  # R6: overflow or NaN ends this fit as failed, never as a number
+        raise ArithmeticError("non-finite result")
+    record["standardization"] = {
+        "applied_to_fit": "none: OLS is fitted in stored units, without centring or scaling",
+        "used_for": "standardized estimates only: estimate x sd(term) / sd(target)",
+        "convention": "mean and sample standard deviation (ddof 1) over the rows used in this fit",
+        **scaling}
     g7 = "signal" if aliased or condition >= CONDITION_LIMIT else "no_signal"
     return {**out, "status": "fitted", "rows_used": n, "parameters": p, "design": [k[0] for k in kept],
             "G1": {"r2": sig(r2), "adjusted_r2": sig(1 - (1 - r2) * (n - 1) / (n - p)), "basis": "in-sample"},
             "G2": {"coefficients": coefficients, "note": SE_SENTENCE},
-            "G7": {"status": g7, "aliased": aliased, "condition_number": sig(condition),
-                   "threshold": CONDITION_LIMIT, "scaling": "design columns scaled to unit length, intercept included"},
+            "G7": {"status": g7, "aliased": aliased, "condition_number_stored": sig(condition_stored),
+                   "condition_number": sig(condition), "threshold": CONDITION_LIMIT,
+                   "scaling": ("condition_number_stored is the fitted design as stored; condition_number, which the "
+                               "threshold reads, is the same design with each column scaled to unit length, "
+                               "intercept included, so units alone don't drive it")},
             "limits": LIMITS}
 
 
@@ -223,7 +237,9 @@ def run(rows, columns, cfg, block):
                         "budget": f"at most {MAX_REGRESSIONS} regressions per run"})
             continue
         try:
-            out.append(ols(spec, rows, columns, index, cfg.get("sample_seed", 0)))
+            with warnings.catch_warnings():  # overflow is caught as a non-finite result, not printed
+                warnings.simplefilter("ignore", RuntimeWarning)
+                out.append(ols(spec, rows, columns, index, cfg.get("sample_seed", 0)))
         except Exception as error:  # R6: a failed fit is its own status; the run continues
             out.append({"name": spec["name"], "method": spec["method"], "target": spec["target"],
                         "features": spec["features"], "status": "failed", "error": type(error).__name__})
@@ -268,7 +284,8 @@ def emit(fits, finding):
             text = f"the design is rank deficient; aliased columns dropped: {', '.join(g7['aliased'])}"
         else:
             text = "the design is full rank"
-        text += (f"; condition number {g7['condition_number']:g} (columns scaled to unit length)"
+        text += (f"; condition number {g7['condition_number']:g} with columns scaled to unit length "
+                 f"({g7['condition_number_stored']:g} in stored units)"
                  + (f", at or above {CONDITION_LIMIT:g}" if g7["condition_number"] >= CONDITION_LIMIT else ""))
         finding(f"fits-{i}-G7", "observation", f"Fit {fit['name']}: {text}. {LIMITS}",
                 [{"path": f"{path}.G7", "value": g7}], fits["uncertainty"], "rule:fits-v1", rule="fit_G7", columns=cols)
