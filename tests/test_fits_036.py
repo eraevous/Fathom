@@ -186,6 +186,35 @@ def test_alias_test_is_free_of_offsets_and_scales(tmp_path):
         assert abs(coef[term] - truth[term]) <= 1e-4 * abs(truth[term]), term
 
 
+def test_affine_duplicate_with_a_large_offset_is_aliased(tmp_path):
+    # Codex on b82c2f6: z = x - 1e12 exactly in the stored values, so z is aliased whatever the offset
+    zs = [(-1, 0, 1)[i % 3] for i in range(99)] + [1]
+    rows = [[f"{1e12 + z:.0f}", str(z), f"{2 + 3 * z + (0.1 if i % 7 == 0 else 0):.3f}"] for i, z in enumerate(zs)]
+    data = write(tmp_path, ["x", "z", "y"], rows)
+    f = fit(profile(data, {"fits": {"regression": [ols(features=["x", "z"])]}}).document)
+    assert f["status"] == "fitted" and f["G7"]["aliased"] == ["z"] and f["design"] == ["(intercept)", "x"]
+    assert f["G7"]["status"] == "signal"
+
+
+def test_terms_keep_distinct_labels_and_identities(tmp_path):
+    # Codex on b82c2f6: a numeric column literally named like an indicator must not share its label
+    rnd = random.Random(8)
+    rows = []
+    for i in range(200):
+        colour, other = "abc"[i % 3], rnd.gauss(0, 1)
+        rows.append([colour, f"{other:.6f}", f"{1 + 2 * (colour == 'b') + other + rnd.gauss(0, 0.1):.6f}"])
+    data = write(tmp_path, ["colour", "colour=b", "y"], rows)
+    f = fit(profile(data, {"fits": {"regression": [ols(features=["colour", "colour=b"])]}}).document)
+    terms = [c["term"] for c in f["G2"]["coefficients"]]
+    assert f["status"] == "fitted" and len(terms) == len(set(terms)) == 4
+    ident = {(c["column"], c["level"]): c for c in f["G2"]["coefficients"]}
+    assert set(ident) == {(None, None), ("colour", "b"), ("colour", "c"), ("colour=b", None)}
+    assert ident[("colour=b", None)]["term"] == "colour=b" and ident[("colour", "b")]["term"] == "colour=b (2)"
+    assert abs(ident[("colour", "b")]["estimate"] - 2) < 0.1 and abs(ident[("colour=b", None)]["estimate"] - 1) < 0.1
+    std = f["preprocessing"]["standardization"]["terms"]
+    assert len(std) == 3 and {(t["column"], t["level"]) for t in std.values()} == set(ident) - {(None, None)}
+
+
 def test_signal_and_wording_come_from_one_comparison(tmp_path, monkeypatch):
     data = linear(tmp_path)
     cfg = {"fits": {"regression": [ols()]}}

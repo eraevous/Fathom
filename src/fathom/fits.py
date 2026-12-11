@@ -134,24 +134,38 @@ def prepare(rows, columns, index, spec, seed):
     return used, kinds, levels, cases, record, tcol
 
 
+def unique_label(base, taken):
+    """A display label no other term in this design has; the term's identity is its column and level."""
+    label, k = base, 2
+    while label in taken:
+        label, k = f"{base} ({k})", k + 1
+    taken.add(label)
+    return label
+
+
 def design(cases, used, kinds, levels):
-    """Intercept, numeric features in stored units, one indicator per non-reference level, in feature order."""
-    names, cols = ["(intercept)"], [[1.0] * len(cases)]
+    """Intercept, numeric features in stored units, one indicator per non-reference level, in feature order.
+    Each term carries its identity ({column, level}); labels are made distinct, so a column literally named
+    like an indicator (`colour=b`) or the intercept never shares a coefficient's label (Codex on b82c2f6)."""
+    taken = {"(intercept)"} | {f for f in used if kinds[f] == "numeric" and f != "(intercept)"}
+    names, cols, ids = ["(intercept)"], [[1.0] * len(cases)], [{"column": None, "level": None}]
     for f in used:
         if kinds[f] == "numeric":
-            names.append(f)
+            names.append(f if f != "(intercept)" else unique_label(f, taken))
             cols.append([v[f] for _, v in cases])
+            ids.append({"column": f, "level": None})
         else:
             for level in levels[f]["levels"]:
                 if level != levels[f]["reference"]:
-                    names.append(f"{f}={level}")
+                    names.append(unique_label(f"{f}={level}", taken))
                     cols.append([1.0 if v[f] == level else 0.0 for _, v in cases])
-    return names, cols
+                    ids.append({"column": f, "level": level})
+    return names, cols, ids
 
 
 def independent_columns(np, names, cols):
     """Scale-aware rank in design order (G7). A feature whose stored values are all equal is aliased with
-    the intercept. Any other feature is centred (the intercept's span removed) and scaled to unit length,
+    the intercept. Any other feature has its first stored value subtracted, then is centred (the intercept's span removed) and scaled to unit length,
     then compared with an orthonormal basis of the features kept before it; the length of what's left is
     the sine of the angle to that span, free of units and offsets. At most EXACT_TOL it's aliased (exactly,
     up to rounding) and dropped. At most ALIAS_TOL it's numerically near-dependent: kept in the fit and
@@ -162,7 +176,9 @@ def independent_columns(np, names, cols):
         if float(np.ptp(x)) == 0:  # every stored value equal: the intercept's span, whatever the offset
             aliased.append(name)
             continue
-        c = x - x.mean()
+        d = x - x[0]  # remove the offset exactly first, so a large one can't leave the intercept's span behind
+        c = d - d.mean()
+        c = c - c.mean()
         u = c / float(np.linalg.norm(c))
         for _ in range(2):  # twice is enough for Gram-Schmidt to stay orthogonal
             for b in q:
@@ -206,7 +222,8 @@ def ols(spec, rows, columns, index, seed):
     except ImportError:  # R6: say which dependency is missing, never substitute another engine
         return {**out, "status": "failed", "error": "ModuleNotFoundError", "reason": "numpy is not installed"}
 
-    names, cols = design(cases, used, kinds, levels)
+    names, cols, ids = design(cases, used, kinds, levels)
+    identity = dict(zip(names, ids))
     y = np.array([c[0] for c in cases], dtype=float)
     kept, aliased, near = independent_columns(np, names, cols)
     if len(kept) == 1:  # every feature was aliased: nothing is left to fit (R6: a singular design fails)
@@ -235,8 +252,8 @@ def ols(spec, rows, columns, index, seed):
     for (name, x), b, s in zip(kept, beta, se):
         standardized = None if name == "(intercept)" else sig(float(b) * float(x.std(ddof=1)) / sd_y)
         if name != "(intercept)":
-            scaling["terms"][name] = {"mean": sig(float(x.mean())), "sd": sig(float(x.std(ddof=1)))}
-        coefficients.append({"term": name, "estimate": sig(float(b)), "standardized": standardized, "se": sig(float(s))})
+            scaling["terms"][name] = {**identity[name], "mean": sig(float(x.mean())), "sd": sig(float(x.std(ddof=1)))}
+        coefficients.append({"term": name, **identity[name], "estimate": sig(float(b)), "standardized": standardized, "se": sig(float(s))})
     record["standardization"] = {
         "applied_to_fit": "none: OLS is fitted in stored units, without centring or scaling",
         "used_for": "standardized estimates only: estimate x sd(term) / sd(target)",
