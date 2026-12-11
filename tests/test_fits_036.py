@@ -152,12 +152,14 @@ def test_g7_names_aliased_columns_and_ill_conditioning(tmp_path):
     assert fit(doc)["design"] == ["(intercept)", "a", "b"]
     message = next(x for x in findings(doc) if x["id"] == "fits-0-G7")["message"]
     assert "rank deficient; aliased columns dropped: s" in message and not BANNED.search(message)
-    # s = a + 2b written to 6 decimals: dependent only up to the rounding of the file, so not called rank deficient
+    # s = a + 2b written to 6 decimals: dependent only up to the rounding of the file, so kept and flagged,
+    # not called rank deficient
     doc = profile(write(tmp_path, ["a", "b", "s", "y"], rounded, "r.csv"), cfg).document
     g7 = fit(doc)["G7"]
     assert g7["status"] == "signal" and g7["near_dependent"] == ["s"] and not g7["aliased"]
+    assert fit(doc)["design"] == ["(intercept)", "a", "b", "s"]
     message = next(x for x in findings(doc) if x["id"] == "fits-0-G7")["message"]
-    assert "near-dependent columns dropped" in message and "rank deficient" not in message and not BANNED.search(message)
+    assert "near-dependent columns kept" in message and "rank deficient" not in message and not BANNED.search(message)
     doc = profile(write(tmp_path, ["a", "b", "s", "y"], near, "n.csv"), cfg).document
     g7 = fit(doc)["G7"]
     assert g7["status"] == "signal" and not g7["aliased"] and not g7["near_dependent"]
@@ -167,16 +169,21 @@ def test_g7_names_aliased_columns_and_ill_conditioning(tmp_path):
 
 def test_alias_test_is_free_of_offsets_and_scales(tmp_path):
     rnd = random.Random(5)
-    rows = []
+    rows, truth = [], {"(intercept)": 2.0, "big": 3e-12, "small": 500.0, "offset": 0.5, "huge": 2.0}
     for i in range(100):
         big, small = (1 if i % 2 else -1) * 1e12, (1 if (i // 2) % 2 else -1) * 0.001
-        offset = 1e9 + rnd.gauss(0, 1)  # API Kate: order-one variation on a 1e9 offset is independent of the intercept
-        rows.append([f"{big:.6e}", f"{small:.6e}", f"{small:.6e}", f"{offset:.6f}", f"{rnd.gauss(0, 1):.6f}"])
-    data = write(tmp_path, ["big", "small", "dup", "offset", "y"], rows)
-    f = fit(profile(data, {"fits": {"regression": [ols(features=["big", "small", "dup", "offset"])]}}).document)
+        offset = round(1e9 + rnd.gauss(0, 1), 3)  # API Kate round 2: order-one variation on a 1e9 offset
+        huge = 1e12 + rnd.choice((-1, 0, 1))  # API Kate round 3: 1e12 +- 1 varies, so it is not constant
+        y = 2 + 3e-12 * big + 500 * small + 0.5 * (offset - 1e9) + 2 * (huge - 1e12)
+        rows.append([f"{big:.6e}", f"{small:.6e}", f"{small:.6e}", f"{offset:.3f}", f"{huge:.0f}", f"{y:.9f}"])
+    data = write(tmp_path, ["big", "small", "dup", "offset", "huge", "y"], rows)
+    f = fit(profile(data, {"fits": {"regression": [ols(features=["big", "small", "dup", "offset", "huge"])]}}).document)
     # Codex: an exact duplicate of a small-scale column beside a huge one is still aliased
     assert f["status"] == "fitted" and f["G7"]["aliased"] == ["dup"] and not f["G7"]["near_dependent"]
-    assert f["design"] == ["(intercept)", "big", "small", "offset"]
+    assert f["design"] == ["(intercept)", "big", "small", "offset", "huge"]
+    coef = {c["term"]: c["estimate"] for c in f["G2"]["coefficients"]}
+    for term in ("big", "small", "offset", "huge"):  # stored-unit estimates are right, not only the column list
+        assert abs(coef[term] - truth[term]) <= 1e-4 * abs(truth[term]), term
 
 
 def test_signal_and_wording_come_from_one_comparison(tmp_path, monkeypatch):
@@ -230,6 +237,23 @@ def test_missing_numpy_is_named(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "numpy", None)
     f = fit(profile(data, {"fits": {"regression": [ols()]}}).document)
     assert f["status"] == "failed" and f["reason"] == "numpy is not installed"
+
+
+def test_a_non_finite_recorded_number_fails_that_fit_only(tmp_path, monkeypatch):
+    real_ols, real_sig, state = fx.ols, fx.sig, {"bad": False}
+    def ols_flag(spec, *a, **k):
+        state["bad"] = spec["name"] == "bad"
+        return real_ols(spec, *a, **k)
+    def sig(value):  # only the recorded standardization means go non-finite, nothing the old guard read
+        import inspect
+        caller = inspect.stack()[1].code_context or [""]
+        return float("nan") if state["bad"] and '"mean"' in caller[0] else real_sig(value)
+    monkeypatch.setattr(fx, "ols", ols_flag)
+    monkeypatch.setattr(fx, "sig", sig)
+    doc = profile(linear(tmp_path), {"fits": {"regression": [ols(name="bad"), ols(name="after")]}}).document
+    assert fit(doc)["status"] == "failed" and fit(doc)["error"] == "ArithmeticError"
+    assert fit(doc, 1)["status"] == "fitted"
+    json.dumps(doc, allow_nan=False)
 
 
 def test_every_emitted_number_is_checked_for_finiteness():

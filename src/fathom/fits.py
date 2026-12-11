@@ -150,31 +150,31 @@ def design(cases, used, kinds, levels):
 
 
 def independent_columns(np, names, cols):
-    """Scale-aware rank in design order (G7). Each feature is centred (the intercept's span removed) and
-    scaled to unit length, then compared with an orthonormal basis of the features kept before it. The
-    length of what's left is the sine of the angle to that span, free of units and offsets. At most
-    EXACT_TOL it's aliased (exactly, up to rounding); at most ALIAS_TOL it's numerically near-dependent.
-    Both are dropped and named separately; everything else is kept."""
+    """Scale-aware rank in design order (G7). A feature whose stored values are all equal is aliased with
+    the intercept. Any other feature is centred (the intercept's span removed) and scaled to unit length,
+    then compared with an orthonormal basis of the features kept before it; the length of what's left is
+    the sine of the angle to that span, free of units and offsets. At most EXACT_TOL it's aliased (exactly,
+    up to rounding) and dropped. At most ALIAS_TOL it's numerically near-dependent: kept in the fit and
+    named, so G7 signals it without removing a column that varies on its own."""
     kept, aliased, near, q = [(names[0], np.array(cols[0], dtype=float))], [], [], []
     for name, col in zip(names[1:], cols[1:]):
         x = np.array(col, dtype=float)
-        c = x - x.mean()
-        size = float(np.linalg.norm(c))
-        if size <= EXACT_TOL * max(float(np.linalg.norm(x)), 1e-300):  # constant: the intercept's span
+        if float(np.ptp(x)) == 0:  # every stored value equal: the intercept's span, whatever the offset
             aliased.append(name)
             continue
-        u = c / size
+        c = x - x.mean()
+        u = c / float(np.linalg.norm(c))
         for _ in range(2):  # twice is enough for Gram-Schmidt to stay orthogonal
             for b in q:
                 u = u - (b @ u) * b
         rest = float(np.linalg.norm(u))
         if rest <= EXACT_TOL:
             aliased.append(name)
-        elif rest <= ALIAS_TOL:
+            continue
+        if rest <= ALIAS_TOL:
             near.append(name)
-        else:
-            q.append(u / rest)
-            kept.append((name, x))
+        q.append(u / rest)
+        kept.append((name, x))
     return kept, aliased, near
 
 
@@ -320,8 +320,8 @@ def emit(fits, finding):
         if g7["aliased"]:
             parts.append(f"the design is rank deficient; aliased columns dropped: {', '.join(g7['aliased'])}")
         if g7["near_dependent"]:
-            parts.append("numerically near-dependent columns dropped (independent, but within "
-                         f"{ALIAS_TOL:g} of the earlier columns' span): {', '.join(g7['near_dependent'])}")
+            parts.append("numerically near-dependent columns kept in the fit, so their estimates are unstable "
+                         f"(within {ALIAS_TOL:g} of the earlier columns' span): {', '.join(g7['near_dependent'])}")
         text = "; ".join(parts) if parts else "the design is full rank"
         text += (f"; condition number {g7['condition_number']:g} with columns scaled to unit length "
                  f"({g7['condition_number_stored']:g} in stored units)"
