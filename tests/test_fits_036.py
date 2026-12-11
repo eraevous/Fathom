@@ -1,9 +1,12 @@
 """Spec 036 slice 1: the `fits` block, the preprocessing record and OLS with G1, G2, G7.
 
-FT-ST36-R1/R2/R3/R6 (Kate, independent). Each check has a planted fixture and a decoy (CHARTER; DG-RF)."""
+Implementer tests (claude:fathom) for the requirement records FT-ST36-R1/R2/R3/R6, which API Kate wrote
+(author_role independent); her review of these tests doesn't make her their author. Each check has a planted
+fixture and a decoy (CHARTER; DG-RF)."""
 import json
 import random
 import re
+import sys
 
 import pytest
 
@@ -90,43 +93,101 @@ def test_ols_recovers_a_planted_linear_relationship(tmp_path):
 
 def test_preprocessing_is_recorded_and_rebuilds_the_design(tmp_path):
     rnd = random.Random(7)
-    rows = []
+    rows, raw = [], []
     for i in range(120):
-        x = "" if i % 10 == 0 else f"{rnd.gauss(0, 1):.5f}"
-        y = "" if i % 15 == 0 else f"{rnd.gauss(0, 1):.5f}"
-        many = f"level{i % 12}"
-        rows.append([f"id-{i:04d}", x, many, "note " + str(i), y])
-    data = write(tmp_path, ["row_id", "x", "many", "note", "y"], rows)
+        x = None if i % 10 == 0 else round(rnd.gauss(0, 1), 5)
+        shade = None if i % 13 == 0 else ("dark" if i % 4 == 0 else "light" if i % 4 == 1 else "mid")
+        y = None if i % 15 == 0 else round(1 + 2 * (x or 0) + (3 if shade == "dark" else 0) + rnd.gauss(0, 1), 5)
+        raw.append((x, shade, y))
+        rows.append([f"id-{i:04d}", "" if x is None else f"{x:.5f}", "" if shade is None else shade,
+                     f"level{i % 12}", "note " + str(i), "" if y is None else f"{y:.5f}"])
+    data = write(tmp_path, ["row_id", "x", "shade", "many", "note", "y"], rows)
     cfg = {"columns": {"row_id": {"role": "identifier"}},
-           "fits": {"regression": [ols(features=["row_id", "x", "many", "note"])]}}
+           "fits": {"regression": [ols(features=["row_id", "x", "shade", "many", "note"])]}}
     f = fit(profile(data, cfg).document)
     pre = f["preprocessing"]
     refused = {r["column"]: r["reason"] for r in pre["refused"]}
-    assert refused["row_id"] == "identifier role" and "more than 10" in refused["many"] and "note" in refused
-    missing_x = sum(1 for i in range(120) if i % 10 == 0)
-    missing_y = sum(1 for i in range(120) if i % 15 == 0)
-    both = sum(1 for i in range(120) if i % 10 == 0 and i % 15 == 0)
-    assert pre["dropped_by_column"] == {"y": missing_y, "x": missing_x}
-    assert pre["rows_complete"] == 120 - missing_x - missing_y + both == f["rows_used"]
-    assert pre["rows_dropped"] == 120 - pre["rows_complete"] and pre["imputation"] == "none"
-    assert f["design"] == ["(intercept)", "x"]
+    assert set(refused) == {"row_id", "many", "note"}
+    assert refused["row_id"] == "identifier role" and "more than 10" in refused["many"]
+    assert pre["dropped_by_column"] == {"y": sum(1 for r in raw if r[2] is None), "x": sum(1 for r in raw if r[0] is None),
+                                        "shade": sum(1 for r in raw if r[1] is None)}
+    assert pre["imputation"] == "none" and pre["sampling"]["policy"] == "all complete rows"
+
+    # Rebuild the design from the record alone, independently of fits.py, and compare rows, columns and values.
+    import numpy as np
+    used = [c for c in ["x", "shade"] if c not in refused]
+    complete = [r for r in raw if None not in r]
+    assert pre["rows_complete"] == len(complete) == f["rows_used"] and pre["rows_dropped"] == 120 - len(complete)
+    ref = pre["categorical"]["shade"]["reference"]
+    counts = {lv: sum(1 for r in complete if r[1] == lv) for lv in ("dark", "light", "mid")}
+    assert ref == max(sorted(counts), key=lambda lv: counts[lv]) and pre["categorical"]["shade"]["levels"] == sorted(counts)
+    others = [lv for lv in pre["categorical"]["shade"]["levels"] if lv != ref]
+    names = ["(intercept)", "x"] + [f"shade={lv}" for lv in others]
+    assert used == ["x", "shade"] and f["design"] == names
+    X = np.array([[1.0, r[0]] + [1.0 if r[1] == lv else 0.0 for lv in others] for r in complete])
+    y = np.array([r[2] for r in complete])
+    beta = np.linalg.lstsq(X, y, rcond=None)[0]
+    coef = {c["term"]: c["estimate"] for c in f["G2"]["coefficients"]}
+    assert all(abs(coef[n] - b) <= 1e-5 * max(1.0, abs(b)) for n, b in zip(names, beta))
+    std = pre["standardization"]
+    assert abs(std["target"]["mean"] - y.mean()) < 1e-4 and abs(std["target"]["sd"] - y.std(ddof=1)) < 1e-4
+    for j, n in enumerate(names[1:], start=1):
+        assert abs(std["terms"][n]["mean"] - X[:, j].mean()) < 1e-4 and abs(std["terms"][n]["sd"] - X[:, j].std(ddof=1)) < 1e-4
 
 
 def test_g7_names_aliased_columns_and_ill_conditioning(tmp_path):
     rnd = random.Random(1)
-    exact, near = [], []
+    exact, rounded, near = [], [], []
     for i in range(100):
-        a, b = rnd.gauss(0, 1), rnd.gauss(0, 1)
+        a, b = round(rnd.gauss(0, 1), 2), round(rnd.gauss(0, 1), 2)
         y = a - b + rnd.gauss(0, 1)
-        exact.append([f"{a:.6f}", f"{b:.6f}", f"{a + 2 * b:.6f}", f"{y:.6f}"])
-        near.append([f"{a:.6f}", f"{b:.6f}", f"{a + 2 * b + rnd.gauss(0, 0.001):.6f}", f"{y:.6f}"])
+        exact.append([f"{a:.2f}", f"{b:.2f}", f"{a + 2 * b:.2f}", f"{y:.6f}"])
+        g, h = rnd.gauss(0, 1), rnd.gauss(0, 1)
+        rounded.append([f"{g:.6f}", f"{h:.6f}", f"{g + 2 * h:.6f}", f"{y:.6f}"])
+        near.append([f"{g:.6f}", f"{h:.6f}", f"{g + 2 * h + rnd.gauss(0, 0.001):.6f}", f"{y:.6f}"])
     cfg = {"fits": {"regression": [ols(features=["a", "b", "s"])]}}
     doc = profile(write(tmp_path, ["a", "b", "s", "y"], exact), cfg).document
     g7 = fit(doc)["G7"]
-    assert g7["status"] == "signal" and g7["aliased"] == ["s"] and fit(doc)["design"] == ["(intercept)", "a", "b"]
-    assert "aliased columns dropped: s" in next(x for x in findings(doc) if x["id"] == "fits-0-G7")["message"]
-    g7 = fit(profile(write(tmp_path, ["a", "b", "s", "y"], near, "n.csv"), cfg).document)["G7"]
-    assert g7["status"] == "signal" and not g7["aliased"] and g7["condition_number"] >= fx.CONDITION_LIMIT
+    assert g7["status"] == "signal" and g7["aliased"] == ["s"] and not g7["near_dependent"]
+    assert fit(doc)["design"] == ["(intercept)", "a", "b"]
+    message = next(x for x in findings(doc) if x["id"] == "fits-0-G7")["message"]
+    assert "rank deficient; aliased columns dropped: s" in message and not BANNED.search(message)
+    # s = a + 2b written to 6 decimals: dependent only up to the rounding of the file, so not called rank deficient
+    doc = profile(write(tmp_path, ["a", "b", "s", "y"], rounded, "r.csv"), cfg).document
+    g7 = fit(doc)["G7"]
+    assert g7["status"] == "signal" and g7["near_dependent"] == ["s"] and not g7["aliased"]
+    message = next(x for x in findings(doc) if x["id"] == "fits-0-G7")["message"]
+    assert "near-dependent columns dropped" in message and "rank deficient" not in message and not BANNED.search(message)
+    doc = profile(write(tmp_path, ["a", "b", "s", "y"], near, "n.csv"), cfg).document
+    g7 = fit(doc)["G7"]
+    assert g7["status"] == "signal" and not g7["aliased"] and not g7["near_dependent"]
+    assert g7["condition_number"] >= fx.CONDITION_LIMIT and g7["at_or_above_threshold"]
+    assert not BANNED.search(" ".join(x["message"] for x in findings(doc)) + json.dumps(doc["fits"]))
+
+
+def test_alias_test_is_free_of_offsets_and_scales(tmp_path):
+    rnd = random.Random(5)
+    rows = []
+    for i in range(100):
+        big, small = (1 if i % 2 else -1) * 1e12, (1 if (i // 2) % 2 else -1) * 0.001
+        offset = 1e9 + rnd.gauss(0, 1)  # API Kate: order-one variation on a 1e9 offset is independent of the intercept
+        rows.append([f"{big:.6e}", f"{small:.6e}", f"{small:.6e}", f"{offset:.6f}", f"{rnd.gauss(0, 1):.6f}"])
+    data = write(tmp_path, ["big", "small", "dup", "offset", "y"], rows)
+    f = fit(profile(data, {"fits": {"regression": [ols(features=["big", "small", "dup", "offset"])]}}).document)
+    # Codex: an exact duplicate of a small-scale column beside a huge one is still aliased
+    assert f["status"] == "fitted" and f["G7"]["aliased"] == ["dup"] and not f["G7"]["near_dependent"]
+    assert f["design"] == ["(intercept)", "big", "small", "offset"]
+
+
+def test_signal_and_wording_come_from_one_comparison(tmp_path, monkeypatch):
+    data = linear(tmp_path)
+    cfg = {"fits": {"regression": [ols()]}}
+    shown = fit(profile(data, cfg).document)["G7"]["condition_number"]
+    monkeypatch.setattr(fx, "CONDITION_LIMIT", shown)  # the rounded number sits exactly on the limit
+    doc = profile(data, cfg).document
+    g7 = fit(doc)["G7"]
+    message = next(x for x in findings(doc) if x["id"] == "fits-0-G7")["message"]
+    assert g7["at_or_above_threshold"] and g7["status"] == "signal" and f"at or above {shown:g}" in message
 
 
 def test_budgets_and_failures_end_one_fit_and_the_run_continues(tmp_path, monkeypatch):
@@ -134,23 +195,60 @@ def test_budgets_and_failures_end_one_fit_and_the_run_continues(tmp_path, monkey
     regs = [ols(name=f"m{i}") for i in range(5)]
     doc = profile(data, {"fits": {"regression": regs}}).document
     assert [f["status"] for f in doc["fits"]["regression"]] == ["fitted"] * 4 + ["over_budget"]
-    wide = write(tmp_path, [f"c{i}" for i in range(14)], [[str(i + j) for j in range(14)] for i in range(40)], "w.csv")
-    f = fit(profile(wide, {"fits": {"regression": [ols(features=[f"c{i}" for i in range(13)], target="c13")]}}).document)
-    assert f["status"] == "over_budget" and "12 features" in f["budget"]
+    assert {x["id"] for x in findings(doc)} >= {f"fits-{i}-G7" for i in range(4)} | {"fits-4-status"}
+    cols = [f"c{i}" for i in range(14)]
+    wide = write(tmp_path, cols, [[f"{random.Random(i * 14 + j).gauss(0, 1):.6f}" for j in range(14)] for i in range(40)], "w.csv")
+    doc = profile(wide, {"fits": {"regression": [ols(features=cols[:13], target="c13", name="wide"),
+                                                 ols(features=cols[:2], target="c13", name="after")]}}).document
+    assert fit(doc)["status"] == "over_budget" and "12 features" in fit(doc)["budget"] and fit(doc, 1)["status"] == "fitted"
     import numpy
-    monkeypatch.setattr(numpy.linalg, "qr", lambda *a, **k: (_ for _ in ()).throw(numpy.linalg.LinAlgError("x")))
-    doc = profile(data, {"fits": {"regression": [ols()]}}).document
-    assert fit(doc)["status"] == "failed" and fit(doc)["error"] == "LinAlgError"
+    real, calls = numpy.linalg.qr, []
+    def fail_once(*a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            raise numpy.linalg.LinAlgError("x")
+        return real(*a, **k)
+    monkeypatch.setattr(numpy.linalg, "qr", fail_once)
+    doc = profile(data, {"fits": {"regression": [ols(), ols(name="after")]}}).document
+    assert fit(doc)["status"] == "failed" and fit(doc)["error"] == "LinAlgError" and fit(doc, 1)["status"] == "fitted"
     assert "failed" in next(x for x in findings(doc) if x["id"] == "fits-0-status")["message"]
+    assert next(x for x in findings(doc) if x["id"] == "fits-1-G7")["message"].endswith(fx.LIMITS)
+
+
+def test_a_singular_design_fails_and_the_run_continues(tmp_path):
+    rows = [["7", f"{i % 9}", f"{(i * 37) % 11:.1f}"] for i in range(60)]
+    data = write(tmp_path, ["flat", "x", "y"], rows)
+    doc = profile(data, {"fits": {"regression": [ols(features=["flat"], name="singular"),
+                                                 ols(features=["flat", "x"], name="after")]}}).document
+    assert fit(doc)["status"] == "failed" and fit(doc)["error"] == "LinAlgError"
+    after = fit(doc, 1)
+    assert after["status"] == "fitted" and after["G7"]["aliased"] == ["flat"] and after["design"] == ["(intercept)", "x"]
+
+
+def test_missing_numpy_is_named(tmp_path, monkeypatch):
+    data = linear(tmp_path)
+    monkeypatch.setitem(sys.modules, "numpy", None)
+    f = fit(profile(data, {"fits": {"regression": [ols()]}}).document)
+    assert f["status"] == "failed" and f["reason"] == "numpy is not installed"
+
+
+def test_every_emitted_number_is_checked_for_finiteness():
+    assert fx.finite({"a": [1.0, {"b": 2.0}], "c": None, "d": "text"})
+    for bad in (float("inf"), float("-inf"), float("nan")):
+        assert not fx.finite({"preprocessing": {"standardization": {"terms": {"x": {"mean": 0.0, "sd": bad}}}}})
+        assert not fx.finite([{"G1": {"adjusted_r2": bad}}])
 
 
 def test_targets_that_ols_cannot_use(tmp_path):
-    rows = [[str(i), "yes" if i % 2 else "no", "5"] for i in range(60)]
-    data = write(tmp_path, ["x", "label", "k"], rows)
-    f = fit(profile(data, {"fits": {"regression": [ols(features=["x"], target="label")]}}).document)
-    assert f["status"] == "not_applicable" and "numeric target" in f["reason"]
-    f = fit(profile(data, {"fits": {"regression": [ols(features=["x"], target="k")]}}).document)
-    assert f["status"] == "insufficient_data" and "constant" in f["reason"]
+    rows = [[str(i), "yes" if i % 2 else "no", "5", f"{(i * 7) % 13}"] for i in range(60)]
+    data = write(tmp_path, ["x", "label", "k", "v"], rows, "t2.csv")
+    after = ols(features=["x"], target="v", name="after")
+    doc = profile(data, {"fits": {"regression": [ols(features=["x"], target="label"), after]}}).document
+    assert fit(doc)["status"] == "not_applicable" and "numeric target" in fit(doc)["reason"]
+    assert fit(doc, 1)["status"] == "fitted"
+    doc = profile(data, {"fits": {"regression": [ols(features=["x"], target="k"), after]}}).document
+    assert fit(doc)["status"] == "insufficient_data" and "constant" in fit(doc)["reason"]
+    assert fit(doc, 1)["status"] == "fitted"
 
 
 def test_overflow_ends_the_fit_as_failed(tmp_path):

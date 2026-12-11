@@ -21,7 +21,7 @@ from .target import CATEGORY, NUMERIC, cell
 METHODS = ("ols",)
 LATER = {"logistic": "spec 036 slice 3", "clustering": "spec 036 slice 4", "sensitivity": "spec 036 slice 5"}
 MAX_REGRESSIONS, MAX_FEATURES, MAX_LEVELS, MAX_ROWS = 4, 12, 10, 200_000
-CONDITION_LIMIT, ALIAS_TOL = 30.0, 1e-6
+CONDITION_LIMIT, ALIAS_TOL, EXACT_TOL = 30.0, 1e-6, 1e-10
 STATUSES = ("fitted", "over_budget", "not_applicable", "insufficient_data", "failed")
 SE_SENTENCE = ("Standard errors assume the model is correctly specified and the features were chosen "
                "before looking at the data.")
@@ -149,6 +149,46 @@ def design(cases, used, kinds, levels):
     return names, cols
 
 
+def independent_columns(np, names, cols):
+    """Scale-aware rank in design order (G7). Each feature is centred (the intercept's span removed) and
+    scaled to unit length, then compared with an orthonormal basis of the features kept before it. The
+    length of what's left is the sine of the angle to that span, free of units and offsets. At most
+    EXACT_TOL it's aliased (exactly, up to rounding); at most ALIAS_TOL it's numerically near-dependent.
+    Both are dropped and named separately; everything else is kept."""
+    kept, aliased, near, q = [(names[0], np.array(cols[0], dtype=float))], [], [], []
+    for name, col in zip(names[1:], cols[1:]):
+        x = np.array(col, dtype=float)
+        c = x - x.mean()
+        size = float(np.linalg.norm(c))
+        if size <= EXACT_TOL * max(float(np.linalg.norm(x)), 1e-300):  # constant: the intercept's span
+            aliased.append(name)
+            continue
+        u = c / size
+        for _ in range(2):  # twice is enough for Gram-Schmidt to stay orthogonal
+            for b in q:
+                u = u - (b @ u) * b
+        rest = float(np.linalg.norm(u))
+        if rest <= EXACT_TOL:
+            aliased.append(name)
+        elif rest <= ALIAS_TOL:
+            near.append(name)
+        else:
+            q.append(u / rest)
+            kept.append((name, x))
+    return kept, aliased, near
+
+
+def finite(value):
+    """True when every number in a nested result is finite (R6: the whole artifact, not a sample of it)."""
+    if isinstance(value, dict):
+        return all(finite(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return all(finite(v) for v in value)
+    if isinstance(value, float):
+        return value == value and value not in (float("inf"), float("-inf"))
+    return True
+
+
 def ols(spec, rows, columns, index, seed):
     out = {"name": spec["name"], "method": "ols", "target": spec["target"], "features": spec["features"]}
     if len(spec["features"]) > MAX_FEATURES:
@@ -161,24 +201,17 @@ def ols(spec, rows, columns, index, seed):
                 "reason": f"OLS needs a numeric target; {spec['target']} is read as {tcol['effective_type']}"}
     if not used:
         return {**out, "status": "insufficient_data", "reason": "no usable features"}
-    import numpy as np
+    try:
+        import numpy as np
+    except ImportError:  # R6: say which dependency is missing, never substitute another engine
+        return {**out, "status": "failed", "error": "ModuleNotFoundError", "reason": "numpy is not installed"}
 
     names, cols = design(cases, used, kinds, levels)
     y = np.array([c[0] for c in cases], dtype=float)
-    kept, aliased, basis = [], [], None
-    for name, col in zip(names, cols):
-        x = np.array(col, dtype=float)
-        norm = float(np.linalg.norm(x))
-        if basis is not None and norm > 0:
-            resid = x - basis @ np.linalg.lstsq(basis, x, rcond=None)[0]
-            independent = float(np.linalg.norm(resid)) > ALIAS_TOL * norm
-        else:
-            independent = norm > 0
-        if independent:
-            kept.append((name, x))
-            basis = np.column_stack([k[1] for k in kept])
-        else:
-            aliased.append(name)
+    kept, aliased, near = independent_columns(np, names, cols)
+    if len(kept) == 1:  # every feature was aliased: nothing is left to fit (R6: a singular design fails)
+        raise np.linalg.LinAlgError("singular design: no feature is independent of the intercept and earlier features")
+    basis = np.column_stack([k[1] for k in kept])
     n, p = len(y), len(kept)
     if n <= p:
         return {**out, "status": "insufficient_data", "rows_used": n, "parameters": p,
@@ -204,24 +237,27 @@ def ols(spec, rows, columns, index, seed):
         if name != "(intercept)":
             scaling["terms"][name] = {"mean": sig(float(x.mean())), "sd": sig(float(x.std(ddof=1)))}
         coefficients.append({"term": name, "estimate": sig(float(b)), "standardized": standardized, "se": sig(float(s))})
-    numbers = [r2, rss, condition, condition_stored, *beta.tolist(), *se.tolist()]
-    if not all(np.isfinite(numbers)):  # R6: overflow or NaN ends this fit as failed, never as a number
-        raise ArithmeticError("non-finite result")
     record["standardization"] = {
         "applied_to_fit": "none: OLS is fitted in stored units, without centring or scaling",
         "used_for": "standardized estimates only: estimate x sd(term) / sd(target)",
         "convention": "mean and sample standard deviation (ddof 1) over the rows used in this fit",
         **scaling}
-    g7 = "signal" if aliased or condition >= CONDITION_LIMIT else "no_signal"
-    return {**out, "status": "fitted", "rows_used": n, "parameters": p, "design": [k[0] for k in kept],
-            "G1": {"r2": sig(r2), "adjusted_r2": sig(1 - (1 - r2) * (n - 1) / (n - p)), "basis": "in-sample"},
-            "G2": {"coefficients": coefficients, "note": SE_SENTENCE},
-            "G7": {"status": g7, "aliased": aliased, "condition_number_stored": sig(condition_stored),
-                   "condition_number": sig(condition), "threshold": CONDITION_LIMIT,
-                   "scaling": ("condition_number_stored is the fitted design as stored; condition_number, which the "
-                               "threshold reads, is the same design with each column scaled to unit length, "
-                               "intercept included, so units alone don't drive it")},
-            "limits": LIMITS}
+    condition_shown = sig(condition)
+    above = condition_shown >= CONDITION_LIMIT  # one comparison for the status and the wording
+    g7 = "signal" if aliased or near or above else "no_signal"
+    result = {**out, "status": "fitted", "rows_used": n, "parameters": p, "design": [k[0] for k in kept],
+              "G1": {"r2": sig(r2), "adjusted_r2": sig(1 - (1 - r2) * (n - 1) / (n - p)), "basis": "in-sample"},
+              "G2": {"coefficients": coefficients, "note": SE_SENTENCE},
+              "G7": {"status": g7, "aliased": aliased, "near_dependent": near,
+                     "condition_number_stored": sig(condition_stored), "condition_number": condition_shown,
+                     "threshold": CONDITION_LIMIT, "at_or_above_threshold": above,
+                     "scaling": ("condition_number_stored is the fitted design as stored; condition_number, which the "
+                                 "threshold reads, is the same design with each column scaled to unit length, "
+                                 "intercept included, so units alone don't drive it")},
+              "limits": LIMITS}
+    if not finite([rss, beta.tolist(), se.tolist(), result]):  # R6: overflow or NaN anywhere ends this fit as failed
+        raise ArithmeticError("non-finite result")
+    return result
 
 
 def run(rows, columns, cfg, block):
@@ -280,12 +316,15 @@ def emit(fits, finding):
                 f"Fit {fit['name']} coefficients, in stored units: {terms(fit)}. {SE_SENTENCE}",
                 [{"path": f"{path}.G2", "value": fit["G2"]}], fits["uncertainty"], "rule:fits-v1", rule="fit_G2", columns=cols)
         g7 = fit["G7"]
+        parts = []
         if g7["aliased"]:
-            text = f"the design is rank deficient; aliased columns dropped: {', '.join(g7['aliased'])}"
-        else:
-            text = "the design is full rank"
+            parts.append(f"the design is rank deficient; aliased columns dropped: {', '.join(g7['aliased'])}")
+        if g7["near_dependent"]:
+            parts.append("numerically near-dependent columns dropped (independent, but within "
+                         f"{ALIAS_TOL:g} of the earlier columns' span): {', '.join(g7['near_dependent'])}")
+        text = "; ".join(parts) if parts else "the design is full rank"
         text += (f"; condition number {g7['condition_number']:g} with columns scaled to unit length "
                  f"({g7['condition_number_stored']:g} in stored units)"
-                 + (f", at or above {CONDITION_LIMIT:g}" if g7["condition_number"] >= CONDITION_LIMIT else ""))
+                 + (f", at or above {CONDITION_LIMIT:g}" if g7["at_or_above_threshold"] else ""))
         finding(f"fits-{i}-G7", "observation", f"Fit {fit['name']}: {text}. {LIMITS}",
                 [{"path": f"{path}.G7", "value": g7}], fits["uncertainty"], "rule:fits-v1", rule="fit_G7", columns=cols)
