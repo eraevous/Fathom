@@ -10,6 +10,7 @@ import re
 import statistics
 
 from .parsing import finite_number, parse_date, parse_temporal, MONTH_NAMES
+from .ordering import level_key
 
 PERCENTILES=(1,5,25,33,50,66,75,95,99)
 
@@ -72,9 +73,18 @@ def sorted_percentile(ordered,p,rule=None):
     return (rule or stored)((ordered[lo]/scale*(1-w)+ordered[hi]/scale*w)*scale)
 
 
-def common(counter,least=False,limit=10):
+def common(counter,least=False,limit=10,order=str):
     # heapq.nsmallest(k, it, key) equals sorted(it, key=key)[:k], ties included (spec 033).
-    return [{'value':v,'count':n} for v,n in heapq.nsmallest(limit,counter.items(),key=lambda x:(x[1] if least else -x[1],x[0]))]
+    # Ties break by `order`: natural order for levels (FR04 item 3), plain text otherwise.
+    return [{'value':v,'count':n} for v,n in heapq.nsmallest(limit,counter.items(),key=lambda x:(x[1] if least else -x[1],order(x[0])))]
+
+
+def inferred_role(name,meta,cfg):
+    """A column's role: declared, schema key, or read from its name (identifier or quantity), else None."""
+    role=meta.get('role')
+    if role is None:
+        role='identifier' if name in cfg['schema'].get('key',[]) or re.search(r'(^id$|_id$|key|code|title|name)',name,re.I) else 'quantity' if re.search(r'(gross|amount|revenue|cost|price)',name,re.I) else None
+    return role
 
 
 def chart(kind,title,x,y,**data):
@@ -264,7 +274,8 @@ def missingness_patterns(columns,rows):
             'basis':'Canonical nulls only; exact row masks, not causal or within-group analysis.'}
 
 
-def text_profile(raw,name,bins=None):
+def text_profile(raw,name,bins=None,identifier=False):
+    order=level_key(identifier)
     values=[v for v in raw if v is not None];counts=Counter(values);n=len(values)
     blank={'empty':sum(v=='' for v in values),'whitespace':sum(bool(v) and not v.strip() for v in values),
            'tokens':sum(v.strip().casefold() in {'na','nan','none','null','blank','n/a'} for v in values),
@@ -275,12 +286,12 @@ def text_profile(raw,name,bins=None):
         letters=''.join(c for c in v if c.isalpha())
         casing['uncased' if not letters else 'upper' if letters.isupper() else 'lower' if letters.islower() else 'mixed']+=1
         chars.update(c for c in v if not c.isalnum() and not c.isspace());tokens.update(re.findall(r'\w{2,}',v.casefold()))
-    top=common(counts);rare=[{'value':v,'count':c} for v,c in sorted(counts.items(),key=lambda x:(x[1],x[0])) if c<=2 or (n and c/n<=.01)]
+    top=common(counts,order=order);rare=[{'value':v,'count':c} for v,c in sorted(counts.items(),key=lambda x:(x[1],order(x[0]))) if c<=2 or (n and c/n<=.01)]
     stats={'raw_lexemes':n,'special_character_total':sum(chars.values()),'substring_total':sum(tokens.values()),'candidate_blanks':blank,'length':{'min':min(lengths) if lengths else None,'max':max(lengths) if lengths else None,'mean':safe(statistics.mean(lengths)) if lengths else None,'median':safe(statistics.median(lengths)) if lengths else None},
            'casing':dict(casing),'special_characters':common(chars),'common_substrings':common(tokens),'substring_basis':'case-folded word tokens, length>=2','special_character_basis':'character occurrences; whitespace excluded',
            'entropy_bits':safe(-sum((c/n)*math.log2(c/n) for c in counts.values())) if n else None,
            'top_n_coverage':{'n':10,'count':sum(x['count'] for x in top),'share':sum(x['count'] for x in top)/n if n else None},
-           'rare_levels':rare[:20],'rare_level_count':len(rare),'most_common':top,'least_common':common(counts,True)}
+           'rare_levels':rare[:20],'rare_level_count':len(rare),'most_common':top,'least_common':common(counts,True,order=order)}
     data=[{'label':x['value'] or '[empty string]','count':x['count'],'share':x['count']/n} for x in top]
     other=n-sum(x['count'] for x in top)
     if other:
@@ -397,10 +408,8 @@ def enrich_columns(columns,rows,raw_rows,cfg,emit,findings):
         values=[r[i] for r in rows if r[i] is not None];raw=[r[i] for r in raw_rows]
         if typ in {'numeric','latitude','longitude'}:stats,charts=numeric_profile(values,name,meta.get('units') or ('degrees (inferred)' if typ in {'latitude','longitude'} else None),cfg.get('bins'))
         elif typ=='temporal':stats,charts=temporal_profile(values,name,cfg,meta)
-        else:stats,charts=text_profile(raw,name,cfg.get('bins'))
-        role=meta.get('role');basis='human' if role else 'human (schema key)' if name in cfg['schema'].get('key',[]) else 'inferred from column name'
-        if role is None:
-            role='identifier' if name in cfg['schema'].get('key',[]) or re.search(r'(^id$|_id$|key|code|title|name)',name,re.I) else 'quantity' if re.search(r'(gross|amount|revenue|cost|price)',name,re.I) else None
+        role=inferred_role(name,meta,cfg);basis='human' if meta.get('role') else 'human (schema key)' if name in cfg['schema'].get('key',[]) else 'inferred from column name'
+        if typ not in {'numeric','latitude','longitude','temporal'}:stats,charts=text_profile(raw,name,cfg.get('bins'),identifier=role=='identifier')
         col['univariate']={'statistics':stats,'charts':charts,'role':role,'role_basis':basis if role else 'unknown','units':{'value':meta['units'],'generator':'human'} if meta.get('units') else None}
         if role=='identifier' or (typ not in {'numeric','latitude','longitude','temporal'} and len(values)>=5 and len(set(values))/len(values)>=.9):
             col['univariate']['top_n_suppression']='Identifier-like values; values rarely repeat.' if role=='identifier' else 'Values rarely repeat (at least 90% distinct among nonmissing values).'
