@@ -9,11 +9,14 @@ split), T4 (target range by split) and E4 (tree family: evaluation range and lev
 Slice 3: the linear and tree families: L1 (design rank and conditioning), L2 (sparse levels), L3 (complete
 separation in the data), E1 (rare-level support), E2 (identifier-like features) and E3 (missingness against
 the target). Each reports a condition of this table for the family; none ranks families or says which to use (R5).
+Slice 4a: the distance family: K1 (scale dominance), K2 (duplicates and zero distances), K3 (distance
+concentration on a fixed sample) and K4 (metric compatibility). The time-series checks (S1-S3, T5) follow in 4b.
 Every check reads the table alone; nothing here estimates a model (R3). Nothing runs unless
 `diagnostics` is declared.
 """
 
 import math
+import random
 import statistics
 from collections import Counter, defaultdict
 
@@ -30,13 +33,14 @@ STATUSES = ("signal", "no_signal", "not_applicable", "insufficient_data", "faile
 MIN_SUPPORT, RANK_LIMIT, EXAMPLES, CLASS_LIST = 30, 0.98, 5, 50
 DESIGN_CAP, DEPENDENT_TOL, CONDITION_LIMIT, VIF_LIMIT = 12, 1e-6, 30.0, 10.0
 DISTINCT_SHARE, MISSING_GAP, MEAN_GAP = 0.9, 0.10, 0.2
+SCALE_SHARE, DISTANCE_SAMPLE, CONTRAST_LIMIT = 0.5, 1000, 1.5
 LEAKAGE_SENTENCE = ("These checks can't show that the data is free of leakage; "
                     "that needs when each value becomes available.")
 TYPE_NOTE = (" Column types used here are inferred, not declared (see type_basis); which W5 rule applies, how T1 "
              "reads the target, whether E4 compares ranges or levels, and which features the linear and tree checks treat as "
-             "numeric or categorical rest on that inference, and declaring a task does "
+             "numeric or categorical, and which features the distance checks scale or name as unusable by a numeric metric, rest on that inference, and declaring a task does "
              "not confirm column types.")
-TYPED = ("E4", "L1", "L2", "L3", "E1", "E2", "E3")
+TYPED = ("E4", "L1", "L2", "L3", "E1", "E2", "E3", "K1", "K3", "K4")
 UNCERTAINTY = ("Computed from this table alone, for the declared task. A signal is a reason to look, "
                "not a defect verdict; an absent signal is not a certificate.")
 
@@ -135,6 +139,37 @@ REGISTRY = (
      "threshold": (f"a gap of at least {MISSING_GAP} in missing share between classes with {MIN_SUPPORT} or more rows; "
                    f"a standardized mean gap of at least {MEAN_GAP} with {MIN_SUPPORT} or more rows on each side"),
      "limitations": "describes association with missingness in this table; it does not say why values are missing",
+     "finding": "observation"},
+    {"id": "K1", "title": "Scale dominance", "tasks": TASKS, "families": ("distance",),
+     "roles": ("features",), "inputs": "each declared numeric feature, on its stored scale, over its present values",
+     "computation": ("each feature's population variance as a share of the sum of those variances, over the features "
+                     "with spread; constant features are listed apart"),
+     "threshold": f"a feature carrying more than {SCALE_SHARE} of the summed variance",
+     "limitations": ("describes the stored units, not any one metric or pair of rows; standardizing or another metric "
+                     "changes the shares; needs at least two features with spread"),
+     "finding": "observation"},
+    {"id": "K2", "title": "Duplicates and zero distances", "tasks": TASKS, "families": ("distance",),
+     "roles": ("features",), "inputs": "every row's declared feature values, as stored",
+     "computation": "rows whose full stored feature values match at least one other row; a missing cell matches a missing cell",
+     "threshold": "any such row",
+     "limitations": ("exact matches only; near-duplicates are not grouped; such rows are at zero distance only where the "
+                     "chosen metric and preprocessing accept and keep those values"),
+     "finding": "observation"},
+    {"id": "K3", "title": "Distance concentration", "tasks": TASKS, "families": ("distance",),
+     "roles": ("features",),
+     "inputs": f"the declared numeric features, standardized, on a fixed sample of at most {DISTANCE_SAMPLE} complete rows (seed sample_seed)",
+     "computation": ("for each sampled row, the Euclidean distance to its farthest and its nearest other sampled row; "
+                     "the median of farthest over nearest, over the rows whose nearest distance is not zero"),
+     "threshold": f"a median ratio under {CONTRAST_LIMIT:g} (a fixed descriptive heuristic, not a boundary)",
+     "limitations": ("one metric (Euclidean on the standardized numeric features only) on a sample; rows at zero distance "
+                     "in that projection are counted apart and left out of the median, and can differ from K2's full-tuple "
+                     "duplicates; it does not choose k or a metric"),
+     "finding": "observation"},
+    {"id": "K4", "title": "Metric compatibility", "tasks": TASKS, "families": ("distance",),
+     "roles": ("features",), "inputs": "each declared feature's inferred or declared type",
+     "computation": ("features a numeric metric can't use as declared: categorical, identifier, text and date features, "
+                     "each with whether its type or role is inferred or human-declared"),
+     "threshold": "any such feature", "limitations": "names the features only; it does not choose an encoding",
      "finding": "observation"},
 )
 
@@ -787,6 +822,118 @@ def e3(rows, index, columns, features, target, task):
     return ("signal" if hits else "no_signal"), detail
 
 
+def numeric_features(columns, index, features):
+    return [f for f in features if usable_type(columns[index[f]]) == "numeric"]
+
+
+def k1(rows, index, columns, features):
+    numeric = numeric_features(columns, index, features)
+    unevaluated = [f for f in features if f not in numeric]
+    spread = {}
+    for name in numeric:
+        values = [v for v in (cell(r[index[name]], "numeric") for r in rows) if v is not None]
+        if len(values) >= 2 and len(set(values)) == 1:  # before centering: a rounded mean can leave a constant a tiny spread
+            spread[name] = 0.0
+        elif len(values) >= 2:
+            mean = math.fsum(values) / len(values)
+            spread[name] = math.fsum((v - mean) ** 2 for v in values) / len(values)
+        else:
+            unevaluated.append(name)
+    constant = [f for f, v in spread.items() if v == 0.0]
+    spread = {f: v for f, v in spread.items() if v > 0.0}
+    total = math.fsum(spread.values())
+    if len(spread) < 2:
+        return "insufficient_data", {"numeric_features_with_spread": len(spread), "minimum": 2, "constant": constant,
+                                     "not_evaluated": unevaluated}
+    shares = [{"feature": f, "variance_share": round(v / total, 4)} for f, v in spread.items()]
+    dominant = [{"feature": f, "variance_share": round(v / total, 4)} for f, v in spread.items() if v / total > SCALE_SHARE]
+    detail = {"checked": f"{len(spread)} numeric features with spread on their stored scale"
+              + (f"; {len(constant)} constant" if constant else "")
+              + (f"; {len(unevaluated)} not evaluated" if unevaluated else ""),
+              "shares": shares, "features": dominant, "constant": constant, "not_evaluated": unevaluated}
+    return ("signal" if dominant else "no_signal"), detail
+
+
+def k2(rows, index, features):
+    if len(rows) < 2:
+        return "insufficient_data", {"rows": len(rows), "minimum": 2}
+    fi = [index[f] for f in features]
+    groups = Counter(tuple(r[i] for i in fi) for r in rows)  # None (a missing cell) matches None
+    repeated = sum(c for c in groups.values() if c > 1)
+    detail = {"checked": f"{len(rows)} rows on {len(features)} features", "rows_with_duplicate": repeated,
+              "groups": sum(c > 1 for c in groups.values()), "share_of_rows": round(repeated / len(rows), 4)}
+    return ("signal" if repeated else "no_signal"), detail
+
+
+def k3(rows, index, columns, features, seed):
+    numeric = numeric_features(columns, index, features)
+    unevaluated = [f for f in features if f not in numeric]
+    if not numeric:
+        return "insufficient_data", {"numeric_features": 0, "minimum": 1, "not_evaluated": unevaluated}
+    fi = [index[f] for f in numeric]
+    data = []
+    for r in rows:
+        values = [cell(r[i], "numeric") for i in fi]
+        if all(v is not None for v in values):
+            data.append(values)
+    complete = len(data)
+    if complete > DISTANCE_SAMPLE:
+        data = [data[i] for i in sorted(random.Random(seed).sample(range(complete), DISTANCE_SAMPLE))]
+    if len(data) < MIN_SUPPORT:
+        return "insufficient_data", {"complete_rows": len(data), "minimum": MIN_SUPPORT, "not_evaluated": unevaluated}
+    n, used, z = len(data), [], []
+    for j, name in enumerate(numeric):
+        col = [row[j] for row in data]
+        if len(set(col)) == 1:
+            unevaluated.append(name)
+            continue
+        mean = math.fsum(col) / n
+        sd = math.sqrt(math.fsum((v - mean) ** 2 for v in col) / n)
+        used.append(name)
+        z.append([(v - mean) / sd for v in col])
+    if not used:
+        return "insufficient_data", {"non_constant_numeric_features": 0, "minimum": 1, "not_evaluated": unevaluated}
+    points = list(zip(*z))
+    near, far = [math.inf] * n, [0.0] * n
+    for i in range(n):  # each pair once: n(n-1)/2 distances, at most 499,500
+        p = points[i]
+        for j in range(i + 1, n):
+            d = math.dist(p, points[j])
+            near[i], far[i] = min(near[i], d), max(far[i], d)
+            near[j], far[j] = min(near[j], d), max(far[j], d)
+    at_zero = sum(v == 0.0 for v in near)
+    ratios = [f / v for v, f in zip(near, far) if v > 0.0]
+    if not ratios:
+        return "insufficient_data", {"ratios_evaluated": 0, "minimum": 1, "rows_at_zero_distance": at_zero, "sample_rows": n}
+    ratios.sort()
+    median = statistics.median(ratios)
+    detail = {"checked": f"{len(ratios)} of {n} sampled rows ({complete} complete rows) on {len(used)} standardized numeric features"
+              + (f"; {len(unevaluated)} not evaluated" if unevaluated else ""),
+              "sample_rows": n, "complete_rows": complete, "incomplete_rows": len(rows) - complete, "seed": seed,
+              "design": used, "ratios_evaluated": len(ratios),
+              "median_ratio": round(median, 4), "ratio_range": [round(ratios[0], 4), round(ratios[-1], 4)],
+              "rows_at_zero_distance": at_zero, "not_evaluated": unevaluated}
+    return ("signal" if median < CONTRAST_LIMIT else "no_signal"), detail
+
+
+def k4(index, columns, features):
+    hits = []
+    for name in features:
+        column = columns[index[name]]
+        kind = usable_type(column)
+        if kind == "numeric":
+            continue
+        if is_identifier(column):
+            reason = "identifier role"
+            declared = column.get("univariate", {}).get("role_basis", "").startswith("human")
+        else:
+            reason = "categorical" if kind == "categorical" else f"{column['effective_type']} type"
+            declared = bool(column.get("override"))
+        hits.append({"feature": name, "reason": reason, "basis": "human-declared" if declared else "inferred"})
+    detail = {"checked": f"{len(features)} features", "features": hits}
+    return ("signal" if hits else "no_signal"), detail
+
+
 CHECKS = {"W1": lambda ctx: w1(ctx["rows"], ctx["index"], ctx["features"], ctx["target"]),
           "W5": lambda ctx: w5(ctx["rows"], ctx["index"], ctx["columns"], ctx["features"], ctx["target"], ctx["task"]),
           "T1": lambda ctx: t1(ctx["rows"], ctx["index"], ctx["columns"], ctx["target"]),
@@ -802,7 +949,11 @@ CHECKS = {"W1": lambda ctx: w1(ctx["rows"], ctx["index"], ctx["features"], ctx["
           "L3": lambda ctx: l3(ctx["rows"], ctx["index"], ctx["columns"], ctx["features"], ctx["target"]),
           "E1": lambda ctx: sparse(ctx["rows"], ctx["index"], ctx["columns"], ctx["features"]),
           "E2": lambda ctx: e2(ctx["rows"], ctx["index"], ctx["columns"], ctx["features"]),
-          "E3": lambda ctx: e3(ctx["rows"], ctx["index"], ctx["columns"], ctx["features"], ctx["target"], ctx["task"])}
+          "E3": lambda ctx: e3(ctx["rows"], ctx["index"], ctx["columns"], ctx["features"], ctx["target"], ctx["task"]),
+          "K1": lambda ctx: k1(ctx["rows"], ctx["index"], ctx["columns"], ctx["features"]),
+          "K2": lambda ctx: k2(ctx["rows"], ctx["index"], ctx["features"]),
+          "K3": lambda ctx: k3(ctx["rows"], ctx["index"], ctx["columns"], ctx["features"], ctx["seed"]),
+          "K4": lambda ctx: k4(ctx["index"], ctx["columns"], ctx["features"])}
 
 ASK = {"target": "Declare `target` to run {ids}.",
        "task": "Declare `diagnostics.task` (one of classification, regression, count, forecast) to run {ids}; Fathom does not infer the task.",
@@ -819,7 +970,8 @@ def run(rows, columns, cfg, block):
     features, basis = feature_set(columns, cfg, block)
     declared = {"target": cfg.get("target"), "task": block.get("task"),
                 **{k: block.get(k) for k in ("split", "entity", "time")}}
-    ctx = {"rows": rows, "columns": columns, "index": index, "features": features, "block": block, **declared}
+    ctx = {"rows": rows, "columns": columns, "index": index, "features": features, "block": block,
+           "seed": cfg.get("sample_seed", 0), **declared}
     results, missing = [], defaultdict(list)
     for row in REGISTRY:
         if declared["task"] is not None and declared["task"] not in row["tasks"]:
@@ -834,7 +986,8 @@ def run(rows, columns, cfg, block):
                 missing[role].append(row["id"])
             results.append(result(row, "not_applicable", reason="needs " + " and ".join(absent)))
             continue
-        if not features and row["id"] in ("W1", "W5", "W2", "E4", "L1", "L2", "L3", "E1", "E2", "E3"):
+        if not features and row["id"] in ("W1", "W5", "W2", "E4", "L1", "L2", "L3", "E1", "E2", "E3",
+                                         "K1", "K2", "K3", "K4"):
             results.append(result(row, "insufficient_data", usable_features=0, minimum=1))
             continue
         try:
@@ -887,6 +1040,9 @@ def figures(r):
         return f"; smallest class {r['smallest']} rows"
     if r["id"] == "L1" and r["condition_number"] is not None:
         return f"; condition number {r['condition_number']}"
+    if r["id"] == "K3":
+        return (f"; median farthest-to-nearest ratio {r['median_ratio']} over {r['ratios_evaluated']} of "
+                f"{r['sample_rows']} sampled rows")
     if r["id"] == "W3":
         p = r["rows_per_entity"]
         return f"; rows per entity min {p['min']}, median {p['median']}, max {p['max']}"
@@ -958,6 +1114,20 @@ def signal_message(r):
                 return f"{h['feature']} (missing share differs by {h['gap']} between classes)"
             return f"{h['feature']} (target mean {h['target_mean_missing']} where missing, {h['target_mean_present']} where present)"
         return "E3 tree: missing cells that go with the target: " + "; ".join(gap(h) for h in r["features"]) + "."
+    if r["id"] == "K1":
+        return (f"K1 distance: on their stored scales, these features carry more than {SCALE_SHARE} of the summed feature "
+                "variance: " + "; ".join(f"{h['feature']} ({h['variance_share']})" for h in r["features"]) + ".")
+    if r["id"] == "K2":
+        return (f"K2 distance: {r['rows_with_duplicate']} rows ({r['share_of_rows']}) have identical stored feature values to "
+                f"another row ({r['groups']} groups); they are at zero distance wherever the chosen metric and preprocessing "
+                "accept and keep those values.")
+    if r["id"] == "K3":
+        return (f"K3 distance: over {r['ratios_evaluated']} of {r['sample_rows']} sampled rows, the median farthest distance "
+                f"is {r['median_ratio']} times the nearest (under the fixed heuristic {CONTRAST_LIMIT:g}), on standardized "
+                "numeric features with Euclidean distance.")
+    if r["id"] == "K4":
+        return "K4 distance: features a numeric metric can't use as declared: " + "; ".join(
+            f"{h['feature']} ({h['reason']}, {h['basis']})" for h in r["features"]) + "."
     if r["id"] == "T1":
         return (f"T1: {len(r['under_minimum'])} of {r['classes_total']} classes have fewer than {MIN_SUPPORT} rows: "
                 + ", ".join(r["under_minimum"][:EXAMPLES]) + (" and more" if len(r["under_minimum"]) > EXAMPLES else "")
