@@ -237,13 +237,22 @@ def ols(spec, rows, columns, index, seed):
     if tss == 0:
         return {**out, "status": "insufficient_data", "rows_used": n, "reason": "the target is constant on the rows used"}
     X = basis
-    q, r = np.linalg.qr(X)
+    # Solve with each feature's first stored value subtracted (exact for the stored floats, as in the alias test),
+    # then restore the intercept. The model and its estimates are the same as on the stored design in exact
+    # arithmetic, but a large offset (1e12 +- 1) no longer costs the slopes most of their digits, which made
+    # them depend on the BLAS build (compat CI at 158c238: 1.3e-4 relative error on a planted slope).
+    origin = X[0].copy()
+    origin[0] = 0.0
+    q, r = np.linalg.qr(X - origin)
     beta = np.linalg.solve(r, q.T @ y)
-    resid = y - X @ beta
+    rinv = np.linalg.inv(r)
+    resid = y - (X - origin) @ beta
+    beta[0] -= float(origin[1:] @ beta[1:])
     rss = float(resid @ resid)
     sigma2 = rss / (n - p)
-    rinv = np.linalg.inv(r)
+    restore = np.concatenate(([1.0], -origin[1:]))  # intercept in stored units = restore . shifted estimates
     se = np.sqrt(sigma2 * (rinv ** 2).sum(axis=1))
+    se[0] = np.sqrt(sigma2 * float(((rinv.T @ restore) ** 2).sum()))
     sd_y = float(y.std(ddof=1))
     condition_stored = float(np.linalg.cond(X))
     condition = float(np.linalg.cond(X / np.linalg.norm(X, axis=0)))
@@ -255,7 +264,9 @@ def ols(spec, rows, columns, index, seed):
             scaling["terms"][name] = {**identity[name], "mean": sig(float(x.mean())), "sd": sig(float(x.std(ddof=1)))}
         coefficients.append({"term": name, **identity[name], "estimate": sig(float(b)), "standardized": standardized, "se": sig(float(s))})
     record["standardization"] = {
-        "applied_to_fit": "none: OLS is fitted in stored units, without centring or scaling",
+        "applied_to_fit": ("none: estimates are in stored units, without centring or scaling; each feature's first "
+                           "stored value is subtracted before solving and the intercept restored after, for numerical precision "
+                           "only (the same estimates in exact arithmetic)"),
         "used_for": "standardized estimates only: estimate x sd(term) / sd(target)",
         "convention": "mean and sample standard deviation (ddof 1) over the rows used in this fit",
         **scaling}

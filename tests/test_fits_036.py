@@ -182,8 +182,37 @@ def test_alias_test_is_free_of_offsets_and_scales(tmp_path):
     assert f["status"] == "fitted" and f["G7"]["aliased"] == ["dup"] and not f["G7"]["near_dependent"]
     assert f["design"] == ["(intercept)", "big", "small", "offset", "huge"]
     coef = {c["term"]: c["estimate"] for c in f["G2"]["coefficients"]}
+    # 1e-7, not 1e-4: solving on the stored design missed 1e-4 on compat CI at 158c238 (BLAS-dependent, ~1e-5 here)
     for term in ("big", "small", "offset", "huge"):  # stored-unit estimates are right, not only the column list
-        assert abs(coef[term] - truth[term]) <= 1e-4 * abs(truth[term]), term
+        assert abs(coef[term] - truth[term]) <= 1e-7 * abs(truth[term]), term
+
+
+def test_offset_solve_reports_the_stored_unit_intercept_and_standard_errors(tmp_path):
+    # Compat CI at 158c238: solving on the stored design lost the slopes' digits to the 1e12 offset (BLAS-dependent).
+    # The fit now subtracts each feature's first value before solving; the intercept and every SE must still be the
+    # stored-design ones. Planted: features far from zero, so a missing restore moves the intercept by ~3000.
+    rnd = random.Random(7)
+    rows, X, Y = [], [], []
+    for i in range(120):
+        x, z = 1000 + rnd.gauss(0, 3), 200 + rnd.gauss(0, 1)
+        colour = "a" if i % 3 else "b"
+        y = 7 + 3 * x - 2 * z + (1.5 if colour == "b" else 0) + rnd.gauss(0, 0.5)
+        x, z, y = float(f"{x:.4f}"), float(f"{z:.4f}"), float(f"{y:.4f}")
+        rows.append([f"{x:.6f}", f"{z:.6f}", colour, f"{y:.6f}"])
+        X.append([1.0, x, z, 1.0 if colour == "b" else 0.0])
+        Y.append(y)
+    f = fit(profile(write(tmp_path, ["x", "z", "colour", "y"], rows), {"fits": {"regression": [ols()]}}).document)
+    assert f["design"] == ["(intercept)", "x", "z", "colour=b"]
+    np = pytest.importorskip("numpy")
+    X, Y = np.array(X), np.array(Y)
+    xtx_inv = np.linalg.inv(X.T @ X)
+    beta = xtx_inv @ X.T @ Y
+    resid = Y - X @ beta
+    se = np.sqrt(float(resid @ resid) / (len(Y) - 4) * np.diag(xtx_inv))
+    for c, b, s in zip(f["G2"]["coefficients"], beta, se):
+        assert abs(c["estimate"] - b) <= 1e-5 * max(abs(b), 1), c["term"]
+        assert abs(c["se"] - s) <= 1e-5 * s, c["term"]
+    assert abs(f["G2"]["coefficients"][0]["estimate"] - 7) < 50  # decoy: an unrestored intercept is off by ~3000
 
 
 def test_affine_duplicate_with_a_large_offset_is_aliased(tmp_path):
