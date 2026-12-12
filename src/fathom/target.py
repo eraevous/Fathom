@@ -92,7 +92,9 @@ def target_candidates(rows,columns,cfg,quality):
     return selection,pairs
 
 
-def summarize_groups(rows,columns,gi,vi):
+def summarize_groups(rows,columns,gi,vi,thresholds=None):
+    from .thresholds import validate
+    t=thresholds or validate(None);k=t['target_mean_gap_sd'];r=t['target_rate_gap'];pp=f'{r*100:g}'
     gc,vc=columns[gi],columns[vi];gt,vt=gc['effective_type'],vc['effective_type'];groups=defaultdict(list);missing_group=0
     for row in rows:
         g=cell(row[gi],gt)
@@ -101,6 +103,7 @@ def summarize_groups(rows,columns,gi,vi):
     allvalues=[v for values in groups.values() for v in values if v is not None]
     scale=max((abs(v) for v in allvalues),default=1) or 1 if vt in NUMERIC else 1
     sd=statistics.pstdev([v/scale for v in allvalues]) if vt in NUMERIC and allvalues else 0
+    gate=sd*k
     levels=sorted(set(allvalues)) if vt in CATEGORY else []
     result=[]
     for g,values in sorted(groups.items()):
@@ -109,20 +112,20 @@ def summarize_groups(rows,columns,gi,vi):
         if vt in NUMERIC and nums:
             if rv and sd:
                 gap=abs(statistics.mean([v/scale for v in nums])-statistics.mean([v/scale for v in rv]))
-                item['gates'].append({'measure':'mean','gap':safe(gap*scale),'threshold':safe(sd*scale),'marked':gap>=sd,'status':'computed'})
+                item['gates'].append({'measure':'mean','gap':safe(gap*scale),'threshold':safe(gate*scale),'marked':gap>=gate,'status':'computed'})
             else:item['gates'].append({'measure':'mean','status':'not estimable','reason':'no rest values or zero overall SD'})
             item['statistics']={'mean':safe(statistics.mean(nums)),'median':percentile(nums,50),'min':min(nums),'max':max(nums)}
-            if rv and sd and abs(statistics.mean([v/scale for v in nums])-statistics.mean([v/scale for v in rv]))>=sd:
-                item['contrasts'].append({'measure':'mean','group':item['statistics']['mean'],'rest':safe(statistics.mean(rv)),'basis':'gap >= overall population SD'})
+            if rv and sd and abs(statistics.mean([v/scale for v in nums])-statistics.mean([v/scale for v in rv]))>=gate:
+                item['contrasts'].append({'measure':'mean','group':item['statistics']['mean'],'rest':safe(statistics.mean(rv)),'basis':'gap >= overall population SD' if k==1 else f'gap >= {k:g} x overall population SD'})
         elif vt in CATEGORY:
             counts=Counter(nums);rc=Counter(rv)
             item['statistics']['rates']=[{'value':level,'count':counts[level],'share':safe(counts[level]/valid) if valid else None} for level in levels]
             for level in levels:
-                if nums and rv:item['gates'].append({'measure':'rate: '+level,'gap':safe(abs(counts[level]/valid-rc[level]/len(rv))),'threshold':.3,'marked':abs(counts[level]/valid-rc[level]/len(rv))>=.3,'status':'computed'})
-                if nums and rv and abs(counts[level]/valid-rc[level]/len(rv))>=.3:item['contrasts'].append({'measure':'rate: '+level,'group':safe(counts[level]/valid),'rest':safe(rc[level]/len(rv)),'basis':'absolute gap >=30 percentage points'})
-        if rest:item['gates'].append({'measure':'missing share','gap':safe(abs((n-valid)/n-(len(rest)-len(rv))/len(rest))),'threshold':.3,'marked':abs((n-valid)/n-(len(rest)-len(rv))/len(rest))>=.3,'status':'computed'})
-        if rest and abs((n-valid)/n-(len(rest)-len(rv))/len(rest))>=.3:
-            item['contrasts'].append({'measure':'missing share','group':item['missing_share'],'rest':safe((len(rest)-len(rv))/len(rest)),'basis':'absolute gap >=30 percentage points'})
+                if nums and rv:item['gates'].append({'measure':'rate: '+level,'gap':safe(abs(counts[level]/valid-rc[level]/len(rv))),'threshold':r,'marked':abs(counts[level]/valid-rc[level]/len(rv))>=r,'status':'computed'})
+                if nums and rv and abs(counts[level]/valid-rc[level]/len(rv))>=r:item['contrasts'].append({'measure':'rate: '+level,'group':safe(counts[level]/valid),'rest':safe(rc[level]/len(rv)),'basis':f'absolute gap >={pp} percentage points'})
+        if rest:item['gates'].append({'measure':'missing share','gap':safe(abs((n-valid)/n-(len(rest)-len(rv))/len(rest))),'threshold':r,'marked':abs((n-valid)/n-(len(rest)-len(rv))/len(rest))>=r,'status':'computed'})
+        if rest and abs((n-valid)/n-(len(rest)-len(rv))/len(rest))>=r:
+            item['contrasts'].append({'measure':'missing share','group':item['missing_share'],'rest':safe((len(rest)-len(rv))/len(rest)),'basis':f'absolute gap >={pp} percentage points'})
         result.append(item)
     return {'group_column':gc['name'],'value_column':vc['name'],'value_type':vt,'group_missing':missing_group,'share_denominator':len(rows),'groups':result}
 
@@ -175,6 +178,9 @@ def relationship_chart(rows,columns,pair):
 def build_target_analysis(rows,columns,cfg,selection,pairs,emit):
     target=cfg.get('target');ranked=[r for r in selection.get('ranked',[]) if r.get('measure')]
     result={'target':target,'status':'active' if target and ranked else 'skipped','reason':'Target declared; detailed relationships share pair_budget.' if target and ranked else 'No target declared; documentation/QA fallback applies.' if not target else 'No eligible target relationships; see exclusions.','warning':WARNING,'grouping_policy':selection.get('grouping_policy','Within-group summaries accompany selected category-bearing pairs only.'),'ranked':[{'column':r['left'],**{k:r[k] for k in ('rank','measure','value','strength','n','selected')}} for r in ranked],'excluded':selection['excluded'],'groups':[],'charts':[]}
+    from .thresholds import disclosure,sentence,validate
+    shown=disclosure(cfg.get('thresholds') or validate(None))
+    if any(r['status']=='nondefault' for r in shown):result['thresholds']=shown;result['contrast_rule']=sentence(shown)  # default runs add no fields
     for pi,pair in enumerate(pairs):
         if 'association' not in pair:continue
         ix,iy=[next(i for i,c in enumerate(columns) if c['name']==name) for name in (pair['left'],pair['right'])]
@@ -182,7 +188,7 @@ def build_target_analysis(rows,columns,cfg,selection,pairs,emit):
         elif columns[ix]['effective_type'] in CATEGORY:gi,vi=ix,iy
         else:gi=None
         if gi is not None:
-            summary=summarize_groups(rows,columns,gi,vi);result['groups'].append(summary)
+            summary=summarize_groups(rows,columns,gi,vi,cfg.get('thresholds'));result['groups'].append(summary)
             for j,group in enumerate(summary['groups']):
                 if not group['contrasts']:continue
                 caution=' Too small to read reliably (valid n<5).' if group['small'] else ''

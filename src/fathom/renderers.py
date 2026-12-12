@@ -333,7 +333,7 @@ def render_html(result: ProfilingResult,report=None):
         out += ['<section id="report-relations"><h2>Relations</h2><p>'+escape(d['selection'].get('ranking_rule','Legacy input-order selection; no relevance ranking recorded.'))+'</p>',
                 '<p>Selected '+str(len(d['bivariate']))+' relationship(s); budget '+str(d['selection']['budget'])+'.</p>']
         ta=d.get('target_analysis')
-        out += ['<p>'+escape(ta['reason']+' '+ta['grouping_policy']+' '+ta['warning'] if ta else 'Target detail unavailable in legacy artifact; rerun profiling to compute it.')+'</p>']
+        out += ['<p>'+escape(ta['reason']+' '+ta['grouping_policy']+(' '+ta['contrast_rule'] if ta.get('contrast_rule') else '')+' '+ta['warning'] if ta else 'Target detail unavailable in legacy artifact; rerun profiling to compute it.')+'</p>']
         out += ['<div id="report-target" class="target-tables"><h3>Target</h3><p>Wide target tables scroll horizontally on narrow screens.</p>']+[html_table(t) for t in target_tables(d)]+['</div>']
         if ta:out += ['<div id="target-chart-'+str(i)+'">'+svg_chart(ch)+'</div>' for i,ch in enumerate(ta['charts'])]
         if ta:out += ['<details><summary>Selected pair statistics and method details</summary>']
@@ -463,7 +463,7 @@ def render_markdown(result: ProfilingResult,report=None):
         lines += ['## Relations','',md_text(d['selection'].get('ranking_rule','Legacy input-order selection; no relevance ranking recorded.')),'',
                   f"Selected {len(d['bivariate'])} relationship(s); budget {d['selection']['budget']}.",'']
         ta=d.get('target_analysis')
-        lines += [md_text(ta['reason']+' '+ta['grouping_policy']+' '+ta['warning'] if ta else 'Target detail unavailable in legacy artifact.'),'']
+        lines += [md_text(ta['reason']+' '+ta['grouping_policy']+(' '+ta['contrast_rule'] if ta.get('contrast_rule') else '')+' '+ta['warning'] if ta else 'Target detail unavailable in legacy artifact.'),'']
         lines += [markdown_table(t) for t in target_tables(d)]
         if ta:lines += ['<a id="target-chart-'+str(i)+'"></a>\n'+svg_chart(ch) for i,ch in enumerate(ta['charts'])]
         for pair in d['bivariate']:
