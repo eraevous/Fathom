@@ -139,7 +139,8 @@ def test_partial_is_unchanged_by_a_large_exact_offset(tmp_path):
     x, y, z = [0, 2, 0, 0, 2, 2, 2, 0], [2, 0, 0, 2, 2, 0, 0, 2], [7, 6, 6, 4, 6, 3, 0, 0]
     results = []
     for offset in (0, 10**16):
-        rows = [[str(a + offset), str(b + offset), str(c)] for a, b, c in zip(x, y, z)]
+        # Repeated 4 times to clear A3's 30-case floor (FR04 item 4); repeating every row leaves the partial r unchanged.
+        rows = [[str(a + offset), str(b + offset), str(c)] for a, b, c in zip(x, y, z)] * 4
         doc = profile(write(tmp_path, ["x", "y", "z"], rows, f"o{offset}.csv"),
                       {"target": "y", "relationships": {"controls": ["z"]}}).document
         results.append(next(p for p in doc["relationships"]["partial"] if p["left"] == "x")["partial_r"])
@@ -158,3 +159,43 @@ def test_inferred_types_are_labelled_on_results_and_findings(tmp_path):
     doc = profile(confounded(tmp_path), {**CFG, "columns": declared}).document
     part = next(p for p in doc["relationships"]["partial"] if p["left"] == "x")
     assert part["semantics"] == "human-declared" and part["inferred_columns"] == []
+
+
+def test_a3_minimum_is_ten_cases_per_coefficient_with_a_floor_of_30(tmp_path):
+    """HO-FTH-20261202-FR04 item 4 (proposal): stricter than controls + 3. Violating fixture and clean decoy."""
+    from fathom.adjusted import partial_minimum
+    from fathom.adjusted import MAX_CONTROLS
+    assert [partial_minimum(["c"] * k) for k in range(1, MAX_CONTROLS + 1)] == [30, 30, 40, 50, 60]
+    assert all(partial_minimum(["c"] * k) > k + 3 for k in range(1, MAX_CONTROLS + 1))  # stricter than #80's rule
+    rnd = random.Random(8)
+
+    def run(n, controls):
+        rows = [[f"{rnd.gauss(0, 1):.4f}" for _ in range(2 + len(controls))] for _ in range(n)]
+        doc = profile(write(tmp_path, ["x", "y", *controls], rows, name=f"m{n}_{'-'.join(controls)}.csv"),
+                      {"target": "y", "pair_budget": 10, "relationships": {"controls": controls}}).document
+        return doc["relationships"]
+
+    rel = run(20, ["c1"])  # the old rule (controls + 3 = 4) would have computed this
+    part = next(p for p in rel["partial"] if p["left"] == "x")
+    assert part["status"] == "skipped" and part["reason"] == "fewer than 30 complete cases"
+    assert rel["bounds"]["min_partial_cases"] == 30
+    rel = run(39, ["c1", "c2", "c3"])
+    assert next(p for p in rel["partial"] if p["left"] == "x")["reason"] == "fewer than 40 complete cases"
+    rel = run(40, ["c1", "c2", "c3"])  # decoy: exactly at the floor computes
+    assert next(p for p in rel["partial"] if p["left"] == "x")["status"] == "computed"
+    for k in range(1, MAX_CONTROLS + 1):  # Codex on #87: every supported control count, below, at and displayed
+        controls = [f"k{i}" for i in range(k)]
+        need = partial_minimum(controls)
+        below, at = run(need - 1, controls), run(need, controls)
+        assert next(p for p in below["partial"] if p["left"] == "x")["reason"] == f"fewer than {need} complete cases", k
+        assert next(p for p in at["partial"] if p["left"] == "x")["status"] == "computed", k
+        assert below["bounds"]["min_partial_cases"] == at["bounds"]["min_partial_cases"] == need, k
+    # API Kate on #87: the floor counts complete cases, not rows. 35 rows with 6 missing x leave 29: skipped;
+    # 36 rows with the same 6 missing leave 30: computed.
+    for total, status in ((35, "skipped"), (36, "computed")):
+        rows = [["" if i < 6 else f"{rnd.gauss(0, 1):.4f}", f"{rnd.gauss(0, 1):.4f}", f"{rnd.gauss(0, 1):.4f}"]
+                for i in range(total)]
+        doc = profile(write(tmp_path, ["x", "y", "c1"], rows, name=f"gap{total}.csv"),
+                      {"target": "y", "relationships": {"controls": ["c1"]}}).document
+        part = next(p for p in doc["relationships"]["partial"] if p["left"] == "x")
+        assert part["status"] == status and part["n"] == total - 6 and part["excluded_rows"] == 6, total
