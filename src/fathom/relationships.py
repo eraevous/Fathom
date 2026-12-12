@@ -140,6 +140,10 @@ def message(item):
     if inferred:
         text += (f" {inferred} of {len(item['pairs'])} pairs use at least one inferred column type, so the measure chosen "
                  "for them rests on that inference; declaring a set does not confirm column types.")
+    unpaired = [p for p in item["pairs"] if p["excluded_rows"]]
+    if unpaired:  # FR04 item 5: a result on part of the rows says how many were dropped as unpaired
+        text += (f" {len(unpaired)} of {len(item['pairs'])} pairs dropped rows as unpaired (a value missing on either "
+                 f"side), up to {max(p['excluded_rows'] for p in unpaired)} rows; the table gives each pair's count.")
     if item["skipped"]:
         text += " Skipped: " + "; ".join(f"{s['column']} ({s['reason']})" for s in item["skipped"]) + "."
     return text + " Descriptive, not causal."
@@ -165,8 +169,8 @@ def tables(d):
     for item in (d.get("relationships") or {}).get("sets", []):
         out.append({"caption": (f"Declared set {item['name']}: {item['pairs_computed']} pairs measured "
                                 f"({item['pairs_planned']} possible among {len(item['columns'])} declared columns); "
-                                "complete cases per pair"),
-                    "headers": ["Left", "Right", "Type pair", "Measures", "Complete n", "Excluded rows", "Type basis"],
+                                "complete cases per pair; rows missing either column are dropped as unpaired"),
+                    "headers": ["Left", "Right", "Type pair", "Measures", "Complete n", "Unpaired rows dropped", "Type basis"],
                     "rows": [[p["left"], p["right"], p["type_pair"], measures_text(p), p["n"], p["excluded_rows"],
                               p["semantics"]] for p in item["pairs"]],
                     "numeric": [4, 5]})
