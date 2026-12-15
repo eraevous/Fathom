@@ -244,6 +244,43 @@ def test_terms_keep_distinct_labels_and_identities(tmp_path):
     assert len(std) == 3 and {(t["column"], t["level"]) for t in std.values()} == set(ident) - {(None, None)}
 
 
+def test_g7_reads_the_standardized_features_without_the_intercept(tmp_path):
+    """Reading 15 (Zach, 2026-12-15): G7's statistic is L1's, the condition number of the centred, standardized
+    features with the intercept left out. Decoy: a feature far from zero with a small spread, independent of the
+    other, is well conditioned here; with the intercept in a unit-length design it read far above the limit."""
+    np = pytest.importorskip("numpy")
+    rnd = random.Random(15)
+    rows, mat = [], []
+    for _ in range(200):
+        a, b = rnd.gauss(0, 1), 1000 + rnd.gauss(0, 0.01)
+        c = a + rnd.gauss(0, 0.02)
+        y = a + rnd.gauss(0, 1)
+        rows.append([f"{a:.6f}", f"{b:.6f}", f"{c:.6f}", f"{y:.6f}"])
+        mat.append([float(v) for v in rows[-1][:3]])
+    data = write(tmp_path, ["a", "b", "c", "y"], rows, "g7.csv")
+    mat = np.array(mat)
+
+    def standardized(cols):
+        f = mat[:, cols] - mat[:, cols].mean(axis=0)
+        return float(np.linalg.cond(f / np.linalg.norm(f, axis=0)))
+
+    doc = profile(data, {"fits": {"regression": [ols(features=["a", "b"])]}}).document
+    g7 = fit(doc)["G7"]
+    assert g7["status"] == "no_signal" and not g7["at_or_above_threshold"]
+    assert abs(g7["condition_number"] - standardized([0, 1])) <= 1e-5 * standardized([0, 1]) < fx.CONDITION_LIMIT
+    assert g7["condition_number_stored"] >= fx.CONDITION_LIMIT  # information only: it doesn't signal
+    design = np.column_stack([np.ones(len(mat)), mat[:, :2]])
+    assert float(np.linalg.cond(design / np.linalg.norm(design, axis=0))) >= fx.CONDITION_LIMIT  # the old reading
+    message = next(x for x in findings(doc) if x["id"] == "fits-0-G7")["message"]
+    assert "of the standardized features, intercept left out" in message and "information only" in message
+    assert "at or above" not in message
+    # the same statistic signals on two nearly collinear features, and agrees with the direct computation
+    doc = profile(data, {"fits": {"regression": [ols(features=["a", "c"])]}}).document
+    g7 = fit(doc)["G7"]
+    assert g7["status"] == "signal" and g7["at_or_above_threshold"] and not g7["near_dependent"]
+    assert abs(g7["condition_number"] - standardized([0, 2])) <= 1e-5 * standardized([0, 2])
+
+
 def test_signal_and_wording_come_from_one_comparison(tmp_path, monkeypatch):
     data = linear(tmp_path)
     cfg = {"fits": {"regression": [ols()]}}

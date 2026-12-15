@@ -255,7 +255,11 @@ def ols(spec, rows, columns, index, seed):
     se[0] = np.sqrt(sigma2 * float(((rinv.T @ restore) ** 2).sum()))
     sd_y = float(y.std(ddof=1))
     condition_stored = float(np.linalg.cond(X))
-    condition = float(np.linalg.cond(X / np.linalg.norm(X, axis=0)))
+    # G7 (Zach, 2026-12-15, reading 15): the condition number of the centred, standardized features, intercept
+    # left out, as spec 035's L1 computes it on its design; the stored-unit figure is information only.
+    features = (X - origin)[:, 1:]
+    features = features - features.mean(axis=0)
+    condition = float(np.linalg.cond(features / np.linalg.norm(features, axis=0)))
     r2 = 1 - rss / tss
     coefficients, scaling = [], {"target": {"mean": sig(float(y.mean())), "sd": sig(sd_y)}, "terms": {}}
     for (name, x), b, s in zip(kept, beta, se):
@@ -279,9 +283,10 @@ def ols(spec, rows, columns, index, seed):
               "G7": {"status": g7, "aliased": aliased, "near_dependent": near,
                      "condition_number_stored": sig(condition_stored), "condition_number": condition_shown,
                      "threshold": CONDITION_LIMIT, "at_or_above_threshold": above,
-                     "scaling": ("condition_number_stored is the fitted design as stored; condition_number, which the "
-                                 "threshold reads, is the same design with each column scaled to unit length, "
-                                 "intercept included, so units alone don't drive it")},
+                     "scaling": ("condition_number, which the threshold reads, is that of the fitted features centred "
+                                 "and standardized, intercept left out, as spec 035's L1 computes it; "
+                                 "condition_number_stored is the fitted design as stored, intercept included, "
+                                 "shown for information only")},
               "limits": LIMITS}
     if not finite([rss, beta.tolist(), se.tolist(), result]):  # R6: overflow or NaN anywhere ends this fit as failed
         raise ArithmeticError("non-finite result")
@@ -351,8 +356,8 @@ def emit(fits, finding):
             parts.append("numerically near-dependent columns kept in the fit, so their estimates are unstable "
                          f"(within {ALIAS_TOL:g} of the earlier columns' span): {', '.join(g7['near_dependent'])}")
         text = "; ".join(parts) if parts else "the design is full rank"
-        text += (f"; condition number {g7['condition_number']:g} with columns scaled to unit length "
-                 f"({g7['condition_number_stored']:g} in stored units)"
+        text += (f"; condition number {g7['condition_number']:g} of the standardized features, intercept left out "
+                 f"({g7['condition_number_stored']:g} for the design in stored units, information only)"
                  + (f", at or above {CONDITION_LIMIT:g}" if g7["at_or_above_threshold"] else ""))
         finding(f"fits-{i}-G7", "observation", f"Fit {fit['name']}: {text}. {LIMITS}",
                 [{"path": f"{path}.G7", "value": g7}], fits["uncertainty"], "rule:fits-v1", rule="fit_G7", columns=cols)
