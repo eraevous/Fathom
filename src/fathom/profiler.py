@@ -219,6 +219,9 @@ def profile(data: GuideDataFrame, config: dict | None = None) -> ProfilingResult
     from .diagnostics import run as run_diagnostics, emit as emit_diagnostics
     diagnostics = run_diagnostics(rows, columns, cfg, cfg.get("diagnostics"))
     emit_diagnostics(diagnostics, finding)
+    from .fits import run as run_fits, emit as emit_fits
+    fits = run_fits(rows, columns, cfg, cfg.get("fits"))
+    emit_fits(fits, finding)
     for f in findings:
         rule=f.get('rule')
         gate=quality.get('rules',{}).get(rule) or structure.get('rules',{}).get(rule)
@@ -240,7 +243,7 @@ def profile(data: GuideDataFrame, config: dict | None = None) -> ProfilingResult
         "dataset_summary": dataset_summary, "quality": quality, "dataset":dataset, "samples":samples,
         "target_analysis":target_analysis,"row_structure":structure,"time_series":temporal_structure,"missingness_patterns":missingness_patterns(columns,rows),
         "report":report_settings(cfg), **({"relationships": relationships} if relationships else {}),
-        **({"diagnostics": diagnostics} if diagnostics else {})})
+        **({"diagnostics": diagnostics} if diagnostics else {}), **({"fits": fits} if fits else {})})
 
 
 def reshape_context(context: dict, summary: dict | None) -> dict:
