@@ -176,7 +176,7 @@ def independent_columns(np, names, cols):
         if float(np.ptp(x)) == 0:  # every stored value equal: the intercept's span, whatever the offset
             aliased.append(name)
             continue
-        d = x - x[0]  # remove the offset exactly first, so a large one can't leave the intercept's span behind
+        d = x - x[0]  # remove the offset first (one rounding per value, not exact in general), so a large one can't leave the intercept's span behind
         c = d - d.mean()
         c = c - c.mean()
         u = c / float(np.linalg.norm(c))
@@ -237,7 +237,7 @@ def ols(spec, rows, columns, index, seed):
     if tss == 0:
         return {**out, "status": "insufficient_data", "rows_used": n, "reason": "the target is constant on the rows used"}
     X = basis
-    # Solve with each feature's first stored value subtracted (exact for the stored floats, as in the alias test),
+    # Solve with each feature's first stored value subtracted (one rounding per value, as in the alias test),
     # then restore the intercept. The model and its estimates are the same as on the stored design in exact
     # arithmetic, but a large offset (1e12 +- 1) no longer costs the slopes most of their digits, which made
     # them depend on the BLAS build (compat CI at 158c238: 1.3e-4 relative error on a planted slope).
@@ -268,7 +268,7 @@ def ols(spec, rows, columns, index, seed):
             scaling["terms"][name] = {**identity[name], "mean": sig(float(x.mean())), "sd": sig(float(x.std(ddof=1)))}
         coefficients.append({"term": name, **identity[name], "estimate": sig(float(b)), "standardized": standardized, "se": sig(float(s))})
     record["standardization"] = {
-        "applied_to_fit": ("none: estimates are in stored units, without centring or scaling; each feature's first "
+        "applied_to_fit": ("none: estimates are reported in stored units and no variance scaling is applied; each feature's first "
                            "stored value is subtracted before solving and the intercept restored after, for numerical precision "
                            "only (the same estimates in exact arithmetic)"),
         "used_for": "standardized estimates only: estimate x sd(term) / sd(target)",
@@ -353,7 +353,7 @@ def emit(fits, finding):
         if g7["aliased"]:
             parts.append(f"the design is rank deficient; aliased columns dropped: {', '.join(g7['aliased'])}")
         if g7["near_dependent"]:
-            parts.append("numerically near-dependent columns kept in the fit, so their estimates are unstable "
+            parts.append("numerically near-dependent columns kept in the fit, so their coefficient estimates can be sensitive to small perturbations "
                          f"(within {ALIAS_TOL:g} of the earlier columns' span): {', '.join(g7['near_dependent'])}")
         text = "; ".join(parts) if parts else "the design is full rank"
         text += (f"; condition number {g7['condition_number']:g} of the standardized features, intercept left out "

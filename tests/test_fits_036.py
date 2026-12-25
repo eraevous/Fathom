@@ -281,6 +281,58 @@ def test_g7_reads_the_standardized_features_without_the_intercept(tmp_path):
     assert abs(g7["condition_number"] - standardized([0, 2])) <= 1e-5 * standardized([0, 2])
 
 
+def test_g7_signals_at_thirty_not_at_a_nearby_limit(tmp_path):
+    """Reading 15's limit is 30, asserted as a literal (API Kate on efe9e69: the other tests read
+    fx.CONDITION_LIMIT). Two pairs whose directly computed statistic sits just below and just above 30: a limit
+    of 27 would signal the first, one of 34 would miss the second. The tie at the limit is
+    test_signal_and_wording_come_from_one_comparison's."""
+    np = pytest.importorskip("numpy")
+    assert fx.CONDITION_LIMIT == 30.0
+    for t, low, high, signal in ((0.068, 27.0, 29.0, False), (0.062, 31.0, 33.0, True)):
+        rnd, rows = random.Random(30), []
+        for _ in range(400):
+            a, e = rnd.gauss(0, 1), rnd.gauss(0, 1)
+            rows.append([f"{a:.6f}", f"{a + t * e:.6f}", f"{a + rnd.gauss(0, 1):.6f}"])
+        mat = np.array([[float(v) for v in r[:2]] for r in rows])
+        centred = mat - mat.mean(axis=0)
+        expected = float(np.linalg.cond(centred / np.linalg.norm(centred, axis=0)))
+        assert low < expected < high  # the fixture sits where it should, by a computation independent of fits.py
+        g7 = fit(profile(write(tmp_path, ["a", "c", "y"], rows, f"t{t}.csv"),
+                         {"fits": {"regression": [ols(features=["a", "c"])]}}).document)["G7"]
+        assert abs(g7["condition_number"] - expected) <= 1e-5 * expected
+        assert g7["at_or_above_threshold"] is signal and g7["status"] == ("signal" if signal else "no_signal")
+        assert not g7["aliased"] and not g7["near_dependent"]
+
+
+def test_alias_cutoffs_are_1e10_and_1e6(tmp_path):
+    """Reading 16's cutoffs (Zach, 2026-12-15): what's left of a feature after the intercept and earlier features
+    is aliased at most 1e-10 and near-dependent at most 1e-6. s = a + 2b plus a part orthogonal to 1, a and b,
+    sized so that what's left (computed here, independently of fits.py) is 3e-11, 3e-10, 3e-7 and 3e-6: each a
+    factor of 3 from a cutoff, so a cutoff a decade off in either direction misclassifies one of them."""
+    np = pytest.importorskip("numpy")
+    assert (fx.EXACT_TOL, fx.ALIAS_TOL) == (1e-10, 1e-6)
+    rnd, n = random.Random(16), 120
+    a, b, e = (np.array([rnd.gauss(0, 1) for _ in range(n)]) for _ in range(3))
+    span = np.column_stack([np.ones(n), a, b])
+    e = e - span @ np.linalg.lstsq(span, e, rcond=None)[0]
+    e = e / np.linalg.norm(e)
+    base = a + 2 * b
+    y = [float(v) for v in a - b + np.array([rnd.gauss(0, 1) for _ in range(n)])]
+    basis = np.linalg.qr(np.column_stack([a - a.mean(), b - b.mean()]))[0]
+    cfg = {"fits": {"regression": [ols(features=["a", "b", "s"])]}}
+    for size, aliased, near in ((3e-11, ["s"], []), (3e-10, [], ["s"]), (3e-7, [], ["s"]), (3e-6, [], [])):
+        s = np.array([float(repr(float(v))) for v in base + size * np.linalg.norm(base - base.mean()) * e])
+        c = (s - s.mean()) / np.linalg.norm(s - s.mean())
+        left = float(np.linalg.norm(c - basis @ (basis.T @ c)))
+        assert size / 1.01 < left < size * 1.01  # the fixture, as stored, leaves what it should
+        rows = [[repr(float(a[i])), repr(float(b[i])), repr(float(s[i])), repr(y[i])] for i in range(n)]
+        f = fit(profile(write(tmp_path, ["a", "b", "s", "y"], rows, f"s{size:g}.csv"), cfg).document)
+        assert f["status"] == "fitted" and f["G7"]["aliased"] == aliased and f["G7"]["near_dependent"] == near, size
+        assert f["design"] == ["(intercept)", "a", "b"] + ([] if aliased else ["s"])
+        if aliased or near:
+            assert f["G7"]["status"] == "signal"
+
+
 def test_signal_and_wording_come_from_one_comparison(tmp_path, monkeypatch):
     data = linear(tmp_path)
     cfg = {"fits": {"regression": [ols()]}}
