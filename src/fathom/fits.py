@@ -76,6 +76,19 @@ def sig(value):
     return float(f"{value:.6g}")
 
 
+def g7_reading(condition):
+    """G7's comparison and the figure it shows (Zach, 2026-12-15, reading 15: signal at 30, as spec 035's L1
+    computes it). The unrounded statistic is compared with the limit, as L1 does. The figure is rounded to six
+    significant digits (R6), except that a value just below the limit, which would round up to it, is shown as the
+    largest six-digit value below it, so the figure, the flag and the wording can't disagree at the limit."""
+    above = condition >= CONDITION_LIMIT
+    shown = sig(condition)
+    if not above and shown >= CONDITION_LIMIT:
+        step = 10.0 ** (int(f"{CONDITION_LIMIT:e}".split("e")[1]) - 5)
+        shown = sig(CONDITION_LIMIT - step)
+    return shown, above
+
+
 def kind(column):
     """'numeric', 'categorical', or the reason the column can't enter a design."""
     if is_identifier(column):
@@ -180,7 +193,7 @@ def independent_columns(np, names, cols):
         c = d - d.mean()
         c = c - c.mean()
         u = c / float(np.linalg.norm(c))
-        for _ in range(2):  # twice is enough for Gram-Schmidt to stay orthogonal
+        for _ in range(2):  # reorthogonalize once, to reduce Gram-Schmidt's loss of orthogonality
             for b in q:
                 u = u - (b @ u) * b
         rest = float(np.linalg.norm(u))
@@ -274,8 +287,7 @@ def ols(spec, rows, columns, index, seed):
         "used_for": "standardized estimates only: estimate x sd(term) / sd(target)",
         "convention": "mean and sample standard deviation (ddof 1) over the rows used in this fit",
         **scaling}
-    condition_shown = sig(condition)
-    above = condition_shown >= CONDITION_LIMIT  # one comparison for the status and the wording
+    condition_shown, above = g7_reading(condition)  # the status, the figure and the wording agree
     g7 = "signal" if aliased or near or above else "no_signal"
     result = {**out, "status": "fitted", "rows_used": n, "parameters": p, "design": [k[0] for k in kept],
               "G1": {"r2": sig(r2), "adjusted_r2": sig(1 - (1 - r2) * (n - 1) / (n - p)), "basis": "in-sample"},

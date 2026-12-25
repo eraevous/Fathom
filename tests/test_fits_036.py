@@ -334,6 +334,8 @@ def test_alias_cutoffs_are_1e10_and_1e6(tmp_path):
 
 
 def test_signal_and_wording_come_from_one_comparison(tmp_path, monkeypatch):
+    """At the limit, the figure shown, the flag, the status and the wording agree, whichever side the unrounded
+    statistic falls (reading 15: the unrounded statistic is compared, as L1 does)."""
     data = linear(tmp_path)
     cfg = {"fits": {"regression": [ols()]}}
     shown = fit(profile(data, cfg).document)["G7"]["condition_number"]
@@ -341,8 +343,23 @@ def test_signal_and_wording_come_from_one_comparison(tmp_path, monkeypatch):
     doc = profile(data, cfg).document
     g7 = fit(doc)["G7"]
     message = next(x for x in findings(doc) if x["id"] == "fits-0-G7")["message"]
-    assert g7["at_or_above_threshold"] and g7["status"] == "signal" and f"at or above {shown:g}" in message
+    above = g7["at_or_above_threshold"]
+    assert (g7["condition_number"] >= shown) is above and g7["status"] == ("signal" if above else "no_signal")
+    assert (f"at or above {shown:g}" in message) is above and f"condition number {g7['condition_number']:g} " in message
 
+
+def test_g7_compares_the_unrounded_statistic_as_l1_does():
+    """API Kate on aee1d39: comparing the rounded figure would signal values just below 30 that L1 doesn't.
+    The comparison reads the unrounded statistic; a value that would round up to the limit is shown below it."""
+    assert fx.CONDITION_LIMIT == 30.0
+    assert fx.g7_reading(29.99997) == (29.9999, False)  # rounds to 30 at six digits; L1 wouldn't signal
+    assert fx.g7_reading(29.9999) == (29.9999, False)
+    assert fx.g7_reading(30.0) == (30.0, True)
+    assert fx.g7_reading(30.00004) == (30.0, True)
+    assert fx.g7_reading(29.9) == (29.9, False) and fx.g7_reading(31.23456) == (31.2346, True)
+    import fathom.diagnostics as dx  # L1's own comparison, on the same values
+    for value in (29.99997, 29.9999, 30.0, 30.00004):
+        assert fx.g7_reading(value)[1] is (value >= dx.CONDITION_LIMIT)
 
 def test_budgets_and_failures_end_one_fit_and_the_run_continues(tmp_path, monkeypatch):
     data = linear(tmp_path)
