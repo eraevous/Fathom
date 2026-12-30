@@ -236,7 +236,9 @@ def test_trickled_request_cannot_hold_the_session_past_idle_expiry(tmp_path):
 def test_request_line_without_version_is_refused_without_traceback(tmp_path):
     with running(tmp_path) as c:
         host,port=c.host.split(':')
-        for line in [f'GET /?{c.query}\r\n', 'GET /\r\n']:
+        # Python 3.13.x returns from parse_request after the bare line (headers stay a
+        # dict, which crashed the Host check); 3.11/3.12 still read headers, so end them.
+        for line in [f'GET /?{c.query}\r\n\r\n', 'GET /\r\n\r\n']:
             with socket.create_connection((host,int(port))) as sock:
                 sock.sendall(line.encode());answer=sock.recv(4096)
             assert answer==b'Request rejected'
