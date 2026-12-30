@@ -276,27 +276,68 @@ def _trickle(sock, head, piece, until):
         except OSError: return
 
 
+def _send_spread(sock, pieces, over):
+    """Send pieces evenly over `over` seconds: time spent before the next phase begins."""
+    for piece in pieces:
+        sock.sendall(piece);time.sleep(over/len(pieces))
+
+
 @pytest.mark.parametrize('phase',['headers','body'])
-def test_one_deadline_covers_line_headers_and_body(tmp_path,monkeypatch,phase):
-    # The line arrives at once; trickling the headers or the body must not get a fresh
-    # budget per phase. Idle is 60 s, so the cap here is REQUEST_DEADLINE (patched to 1 s).
-    with in_process(tmp_path,monkeypatch,deadline=1) as (server,took,worker):
+def test_time_spent_before_a_phase_stays_spent(tmp_path,monkeypatch,phase):
+    # Idle is 60 s, so the cap here is REQUEST_DEADLINE (patched to 2 s). About 1.2 s is
+    # spent reaching the phase boundary, then that phase trickles. One shared budget ends
+    # the request near 2 s; a fresh budget per phase could not end before 1.2+2 = 3.2 s.
+    with in_process(tmp_path,monkeypatch,deadline=2) as (server,took,worker):
         s=server.session;host=s.origin.removeprefix('http://')
         line=f'POST /rerun?token={s.token} HTTP/1.0\r\n'.encode()
-        if phase=='headers':
-            head,piece=line+f'Host: {host}\r\n'.encode(),b'X-Slow: a\r\n'
-        else:
-            head=line+(f'Host: {host}\r\nOrigin: {s.origin}\r\nContent-Type: application/yaml\r\n'
-                       'Content-Length: 1000\r\n\r\n').encode();piece=b'#'
+        headers=[f'Host: {host}\r\n'.encode(),f'Origin: {s.origin}\r\n'.encode(),
+                 b'Content-Type: application/yaml\r\n',b'Content-Length: 1000\r\n']
         with socket.create_connection(('127.0.0.1',server.server_port)) as sock:
-            _trickle(sock,head,piece,until=6)
+            if phase=='headers':
+                _send_spread(sock,[line[i:i+8] for i in range(0,len(line),8)],over=1.2)
+                _trickle(sock,headers[0],b'X-Slow: a\r\n',until=6)
+            else:
+                sock.sendall(line);_send_spread(sock,headers+[b'X-Pad: a\r\n']*2+[b'\r\n'],over=1.2)
+                _trickle(sock,b'',b'#',until=6)
         worker.join(timeout=10)
-        assert took and took[0]<3
+        assert took and 1.2<=took[0]<2.8
+
+
+def test_production_read_limits(tmp_path):
+    # The behavioral tests patch REQUEST_DEADLINE for speed; the shipped values are these.
+    from fathom import serve
+    assert (serve.REQUEST_DEADLINE,serve.READ_TIMEOUT)==(10,2)
+    data=tmp_path/'d.csv';data.write_text('key,value\na,1\n')
+    server=serve.create_server(data,tmp_path/'out',idle_timeout=4)
+    try: assert server.session.idle_timeout==4  # min(10, idle) is then 4 s
+    finally: server.server_close()
 
 
 def test_per_read_timeout_still_ends_a_silent_connection(tmp_path,monkeypatch):
-    # The whole-request budget (10 s here) never stretches the 2 s per-read timeout.
+    # The whole-request budget (10 s here) never stretches the 2 s per-read timeout:
+    # a 3 s per-read timeout would fail the upper bound (0.8 s scheduling allowance).
     with in_process(tmp_path,monkeypatch,deadline=10) as (server,took,worker):
         with socket.create_connection(('127.0.0.1',server.server_port)) as sock:
             sock.sendall(b'GET /');worker.join(timeout=8)
-        assert took and took[0]<4
+        assert took and 1.5<=took[0]<2.8
+
+
+def test_version_less_or_hostless_requests_cannot_act_even_with_the_token(tmp_path):
+    with running(tmp_path) as c:
+        host,port=c.host.split(':')
+        before=c.files()
+        def raw(text):
+            with socket.create_connection((host,int(port))) as sock:
+                sock.sendall(text.encode());return sock.recv(4096)
+        # Version-less action requests: no Stop, no rerun.
+        for route in ['/stop','/rerun']:
+            answer=raw(f'POST {route}?{c.query}\r\n\r\n')
+            assert b'Rejected' in answer.title() and b'stopped' not in answer
+        # A valid token does not make up for a missing Host header.
+        assert raw(f'GET /?{c.query} HTTP/1.0\r\n\r\n').startswith(b'HTTP/1.0 403')
+        answer=raw(f'POST /stop?{c.query} HTTP/1.0\r\nOrigin: {c.origin}\r\n'
+                   'Content-Type: application/yaml\r\nContent-Length: 0\r\n\r\n')
+        assert answer.startswith(b'HTTP/1.0 403')
+        # The server is still up and nothing was rewritten.
+        assert c.process.poll() is None and c.request()[0]==200
+        assert c.files()==before
