@@ -215,7 +215,7 @@ def test_output_escape_and_source_collision_refused(tmp_path,kind):
 
 
 def test_trickled_request_cannot_hold_the_session_past_idle_expiry(tmp_path):
-    # A local client that sends one byte every 1.5 s stays under the 2 s per-read
+    # A local client that sends a byte every 0.5 s stays under the 2 s per-read
     # timeout; without a whole-request deadline it pinned the single-threaded loop
     # forever, so idle expiry never ran and the real page got no answer.
     with running(tmp_path,timeout=1) as c:
@@ -241,8 +241,62 @@ def test_request_line_without_version_is_refused_without_traceback(tmp_path):
         for line in [f'GET /?{c.query}\r\n\r\n', 'GET /\r\n\r\n']:
             with socket.create_connection((host,int(port))) as sock:
                 sock.sendall(line.encode());answer=sock.recv(4096)
-            assert answer==b'Request rejected'
+            # A refusal, not content (HTTP/0.9 replies carry no status line).
+            assert b'Rejected' in answer.title() and b'<html' not in answer.lower()
         assert c.request()[0]==200
         c.request('POST','/stop',b'')
         _,stderr=c.process.communicate(timeout=8)
         assert 'Traceback' not in stderr
+
+
+@contextmanager
+def in_process(tmp_path, monkeypatch, *, deadline, idle=60):
+    """One handle_request on a real socket, with REQUEST_DEADLINE patched for speed."""
+    import threading
+    from fathom import serve
+    monkeypatch.setattr(serve,'REQUEST_DEADLINE',deadline,raising=False)
+    data=tmp_path/'d.csv';data.write_text('key,value\na,1\nb,2\n')
+    server=serve.create_server(data,tmp_path/'out',idle_timeout=idle)
+    server.timeout=None
+    took=[]
+    def one():
+        started=time.monotonic();server.handle_request();took.append(time.monotonic()-started)
+    worker=threading.Thread(target=one,daemon=True);worker.start()
+    try: yield server, took, worker
+    finally:
+        worker.join(timeout=15);server.server_close()
+
+
+def _trickle(sock, head, piece, until):
+    sock.sendall(head)
+    started=time.monotonic()
+    while time.monotonic()-started<until:
+        time.sleep(.3)
+        try: sock.sendall(piece)
+        except OSError: return
+
+
+@pytest.mark.parametrize('phase',['headers','body'])
+def test_one_deadline_covers_line_headers_and_body(tmp_path,monkeypatch,phase):
+    # The line arrives at once; trickling the headers or the body must not get a fresh
+    # budget per phase. Idle is 60 s, so the cap here is REQUEST_DEADLINE (patched to 1 s).
+    with in_process(tmp_path,monkeypatch,deadline=1) as (server,took,worker):
+        s=server.session;host=s.origin.removeprefix('http://')
+        line=f'POST /rerun?token={s.token} HTTP/1.0\r\n'.encode()
+        if phase=='headers':
+            head,piece=line+f'Host: {host}\r\n'.encode(),b'X-Slow: a\r\n'
+        else:
+            head=line+(f'Host: {host}\r\nOrigin: {s.origin}\r\nContent-Type: application/yaml\r\n'
+                       'Content-Length: 1000\r\n\r\n').encode();piece=b'#'
+        with socket.create_connection(('127.0.0.1',server.server_port)) as sock:
+            _trickle(sock,head,piece,until=6)
+        worker.join(timeout=10)
+        assert took and took[0]<3
+
+
+def test_per_read_timeout_still_ends_a_silent_connection(tmp_path,monkeypatch):
+    # The whole-request budget (10 s here) never stretches the 2 s per-read timeout.
+    with in_process(tmp_path,monkeypatch,deadline=10) as (server,took,worker):
+        with socket.create_connection(('127.0.0.1',server.server_port)) as sock:
+            sock.sendall(b'GET /');worker.join(timeout=8)
+        assert took and took[0]<4
