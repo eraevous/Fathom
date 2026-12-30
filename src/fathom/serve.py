@@ -8,6 +8,7 @@ from contextlib import redirect_stdout, redirect_stderr
 import hmac
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from html import escape
+import io
 from io import StringIO
 import ipaddress
 import json
@@ -26,6 +27,11 @@ from .connectors import CSVConnector
 from .models import ProfilingResult, SchemaContract
 
 MAX_BODY = 65536
+# Whole-request read budget. Each read already times out after READ_TIMEOUT, but a
+# client trickling a byte per read would otherwise hold the one-request-at-a-time
+# loop forever, so idle expiry never ran and Stop could not get through.
+READ_TIMEOUT = 2
+REQUEST_DEADLINE = 10
 _GUARD_INSTALLED = False
 _DENIED = []
 # Profiling redirects the process's stdout/stderr; the desktop launcher (spec 031)
@@ -194,8 +200,24 @@ class LocalServer(HTTPServer):
 
     def get_request(self):
         connection, address = super().get_request()
-        connection.settimeout(2)
+        connection.settimeout(READ_TIMEOUT)
         return connection, address
+
+
+class _DeadlineReader(io.RawIOBase):
+    """Socket reads that share one deadline: the request line, headers and body together."""
+    def __init__(self, connection, deadline):
+        self.connection, self.deadline = connection, deadline
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        left = self.deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError('request deadline passed')
+        self.connection.settimeout(min(left, READ_TIMEOUT))
+        return self.connection.recv_into(buffer)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -208,8 +230,15 @@ class Handler(BaseHTTPRequestHandler):
     def session(self):
         return self.server.session
 
+    def setup(self):
+        super().setup()
+        budget = min(REQUEST_DEADLINE, self.session.idle_timeout)
+        self.rfile.close()  # the base reader; the socket itself stays open
+        self.rfile = io.BufferedReader(_DeadlineReader(self.connection, time.monotonic()+budget))
+
     def respond(self, status, body, content_type='text/plain; charset=utf-8', sandbox=False):
         if isinstance(body, str): body = body.encode('utf-8')
+        self.connection.settimeout(READ_TIMEOUT)  # the read deadline may have left a shorter one
         self.send_response(status)
         for name, value in {
             'Content-Type': content_type, 'Content-Length': str(len(body)),
@@ -226,6 +255,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def parse_request(self):
         if not super().parse_request(): return False
+        if self.request_version == 'HTTP/0.9':
+            # No headers to check Host/Origin against (and none parsed to read).
+            self.respond(400, 'Request rejected'); return False
         s = self.session
         host = self.headers.get_all('Host', [])
         origins = self.headers.get_all('Origin', [])

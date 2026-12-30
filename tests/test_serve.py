@@ -212,3 +212,35 @@ def test_output_escape_and_source_collision_refused(tmp_path,kind):
     with pytest.raises(ValueError):s.rerun('{}\n')
     assert victim.read_text()=='untouched'
     assert not (tmp_path/'outside').exists()
+
+
+def test_trickled_request_cannot_hold_the_session_past_idle_expiry(tmp_path):
+    # A local client that sends one byte every 1.5 s stays under the 2 s per-read
+    # timeout; without a whole-request deadline it pinned the single-threaded loop
+    # forever, so idle expiry never ran and the real page got no answer.
+    with running(tmp_path,timeout=1) as c:
+        host,port=c.host.split(':')
+        with socket.create_connection((host,int(port))) as sock:
+            sock.sendall(b'GET /')
+            started=time.monotonic()
+            while c.process.poll() is None and time.monotonic()-started<8:
+                time.sleep(.5)
+                try: sock.sendall(b'a')
+                except OSError: break
+        c.process.wait(timeout=4)
+        assert time.monotonic()-started<6
+        assert c.process.returncode==0
+        assert c.process.stderr.read()==''
+
+
+def test_request_line_without_version_is_refused_without_traceback(tmp_path):
+    with running(tmp_path) as c:
+        host,port=c.host.split(':')
+        for line in [f'GET /?{c.query}\r\n', 'GET /\r\n']:
+            with socket.create_connection((host,int(port))) as sock:
+                sock.sendall(line.encode());answer=sock.recv(4096)
+            assert answer==b'Request rejected'
+        assert c.request()[0]==200
+        c.request('POST','/stop',b'')
+        _,stderr=c.process.communicate(timeout=8)
+        assert 'Traceback' not in stderr
