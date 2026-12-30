@@ -309,8 +309,19 @@ def test_production_read_limits(tmp_path):
     assert (serve.REQUEST_DEADLINE,serve.READ_TIMEOUT)==(10,2)
     data=tmp_path/'d.csv';data.write_text('key,value\na,1\n')
     server=serve.create_server(data,tmp_path/'out',idle_timeout=4)
-    try: assert server.session.idle_timeout==4  # min(10, idle) is then 4 s
+    try: assert server.session.idle_timeout==4  # the budget is then at most 4 s
     finally: server.server_close()
+
+
+def test_an_aged_session_gives_a_request_only_its_remaining_idle_time(tmp_path,monkeypatch):
+    # Idle 3 s, 2.5 s of it already spent: a trickled request gets the 0.5 s left, not a
+    # fresh 3 s (the configured duration) or the 10 s cap.
+    with in_process(tmp_path,monkeypatch,deadline=10,idle=3) as (server,took,worker):
+        server.session.last_active=time.monotonic()-2.5
+        with socket.create_connection(('127.0.0.1',server.server_port)) as sock:
+            _trickle(sock,b'GET /',b'a',until=5)
+        worker.join(timeout=8)
+        assert took and took[0]<1.5
 
 
 def test_per_read_timeout_still_ends_a_silent_connection(tmp_path,monkeypatch):

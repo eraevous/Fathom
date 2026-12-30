@@ -31,7 +31,7 @@ MAX_BODY = 65536
 # client trickling a byte per read would otherwise hold the one-request-at-a-time
 # loop forever, so idle expiry never ran and Stop could not get through.
 READ_TIMEOUT = 2
-REQUEST_DEADLINE = 10
+REQUEST_DEADLINE = 10  # seconds; also never past the session's idle expiry (Handler.setup)
 _GUARD_INSTALLED = False
 _DENIED = []
 # Profiling redirects the process's stdout/stderr; the desktop launcher (spec 031)
@@ -232,9 +232,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def setup(self):
         super().setup()
-        budget = min(REQUEST_DEADLINE, self.session.idle_timeout)
+        # The whole-request cap, but never past the session's own idle expiry: a trickled
+        # request must not keep an aged session alive (FTH-SERVE-REQ-B@1).
+        s = self.session
+        deadline = min(time.monotonic()+REQUEST_DEADLINE, s.last_active+s.idle_timeout)
         self.rfile.close()  # the base reader; the socket itself stays open
-        self.rfile = io.BufferedReader(_DeadlineReader(self.connection, time.monotonic()+budget))
+        self.rfile = io.BufferedReader(_DeadlineReader(self.connection, deadline))
 
     def respond(self, status, body, content_type='text/plain; charset=utf-8', sandbox=False):
         if isinstance(body, str): body = body.encode('utf-8')
