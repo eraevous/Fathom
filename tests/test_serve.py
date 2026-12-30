@@ -339,7 +339,9 @@ def test_version_less_or_hostless_requests_cannot_act_even_with_the_token(tmp_pa
         before=c.files()
         def raw(text):
             with socket.create_connection((host,int(port))) as sock:
-                sock.sendall(text.encode());return sock.recv(4096)
+                sock.sendall(text.encode());answer=b''
+                while piece:=sock.recv(4096): answer+=piece  # headers and body can arrive apart
+                return answer
         # Version-less action requests: no Stop, no rerun.
         for route in ['/stop','/rerun']:
             answer=raw(f'POST {route}?{c.query}\r\n\r\n')
