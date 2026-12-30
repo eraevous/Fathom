@@ -212,3 +212,145 @@ def test_output_escape_and_source_collision_refused(tmp_path,kind):
     with pytest.raises(ValueError):s.rerun('{}\n')
     assert victim.read_text()=='untouched'
     assert not (tmp_path/'outside').exists()
+
+
+def test_trickled_request_cannot_hold_the_session_past_idle_expiry(tmp_path):
+    # A local client that sends a byte every 0.5 s stays under the 2 s per-read
+    # timeout; without a whole-request deadline it pinned the single-threaded loop
+    # forever, so idle expiry never ran and the real page got no answer.
+    with running(tmp_path,timeout=1) as c:
+        host,port=c.host.split(':')
+        with socket.create_connection((host,int(port))) as sock:
+            sock.sendall(b'GET /')
+            started=time.monotonic()
+            while c.process.poll() is None and time.monotonic()-started<8:
+                time.sleep(.5)
+                try: sock.sendall(b'a')
+                except OSError: break
+        c.process.wait(timeout=4)
+        assert time.monotonic()-started<6
+        assert c.process.returncode==0
+        assert c.process.stderr.read()==''
+
+
+def test_request_line_without_version_is_refused_without_traceback(tmp_path):
+    with running(tmp_path) as c:
+        host,port=c.host.split(':')
+        # Python 3.13.x returns from parse_request after the bare line (headers stay a
+        # dict, which crashed the Host check); 3.11/3.12 still read headers, so end them.
+        for line in [f'GET /?{c.query}\r\n\r\n', 'GET /\r\n\r\n']:
+            with socket.create_connection((host,int(port))) as sock:
+                sock.sendall(line.encode());answer=sock.recv(4096)
+            # A refusal, not content (HTTP/0.9 replies carry no status line).
+            assert b'Rejected' in answer.title() and b'<html' not in answer.lower()
+        assert c.request()[0]==200
+        c.request('POST','/stop',b'')
+        _,stderr=c.process.communicate(timeout=8)
+        assert 'Traceback' not in stderr
+
+
+@contextmanager
+def in_process(tmp_path, monkeypatch, *, deadline, idle=60):
+    """One handle_request on a real socket, with REQUEST_DEADLINE patched for speed."""
+    import threading
+    from fathom import serve
+    monkeypatch.setattr(serve,'REQUEST_DEADLINE',deadline,raising=False)
+    data=tmp_path/'d.csv';data.write_text('key,value\na,1\nb,2\n')
+    server=serve.create_server(data,tmp_path/'out',idle_timeout=idle)
+    server.timeout=None
+    took=[]
+    def one():
+        started=time.monotonic();server.handle_request();took.append(time.monotonic()-started)
+    worker=threading.Thread(target=one,daemon=True);worker.start()
+    try: yield server, took, worker
+    finally:
+        worker.join(timeout=15);server.server_close()
+
+
+def _trickle(sock, head, piece, until):
+    sock.sendall(head)
+    started=time.monotonic()
+    while time.monotonic()-started<until:
+        time.sleep(.3)
+        try: sock.sendall(piece)
+        except OSError: return
+
+
+def _send_spread(sock, pieces, over):
+    """Send pieces evenly over `over` seconds: time spent before the next phase begins."""
+    for piece in pieces:
+        sock.sendall(piece);time.sleep(over/len(pieces))
+
+
+@pytest.mark.parametrize('phase',['headers','body'])
+def test_time_spent_before_a_phase_stays_spent(tmp_path,monkeypatch,phase):
+    # Idle is 60 s, so the cap here is REQUEST_DEADLINE (patched to 2 s). About 1.2 s is
+    # spent reaching the phase boundary, then that phase trickles. One shared budget ends
+    # the request near 2 s; a fresh budget per phase could not end before 1.2+2 = 3.2 s.
+    with in_process(tmp_path,monkeypatch,deadline=2) as (server,took,worker):
+        s=server.session;host=s.origin.removeprefix('http://')
+        line=f'POST /rerun?token={s.token} HTTP/1.0\r\n'.encode()
+        headers=[f'Host: {host}\r\n'.encode(),f'Origin: {s.origin}\r\n'.encode(),
+                 b'Content-Type: application/yaml\r\n',b'Content-Length: 1000\r\n']
+        with socket.create_connection(('127.0.0.1',server.server_port)) as sock:
+            if phase=='headers':
+                _send_spread(sock,[line[i:i+8] for i in range(0,len(line),8)],over=1.2)
+                _trickle(sock,headers[0],b'X-Slow: a\r\n',until=6)
+            else:
+                sock.sendall(line);_send_spread(sock,headers+[b'X-Pad: a\r\n']*2+[b'\r\n'],over=1.2)
+                _trickle(sock,b'',b'#',until=6)
+        worker.join(timeout=10)
+        assert took and 1.2<=took[0]<2.8
+
+
+def test_production_read_limits(tmp_path):
+    # The behavioral tests patch REQUEST_DEADLINE for speed; the shipped values are these.
+    from fathom import serve
+    assert (serve.REQUEST_DEADLINE,serve.READ_TIMEOUT)==(10,2)
+    data=tmp_path/'d.csv';data.write_text('key,value\na,1\n')
+    server=serve.create_server(data,tmp_path/'out',idle_timeout=4)
+    try: assert server.session.idle_timeout==4  # the budget is then at most 4 s
+    finally: server.server_close()
+
+
+def test_an_aged_session_gives_a_request_only_its_remaining_idle_time(tmp_path,monkeypatch):
+    # Idle 3 s, 2.5 s of it already spent: a trickled request gets the 0.5 s left, not a
+    # fresh 3 s (the configured duration) or the 10 s cap.
+    with in_process(tmp_path,monkeypatch,deadline=10,idle=3) as (server,took,worker):
+        server.session.last_active=time.monotonic()-2.5
+        with socket.create_connection(('127.0.0.1',server.server_port)) as sock:
+            _trickle(sock,b'GET /',b'a',until=5)
+        worker.join(timeout=8)
+        assert took and took[0]<1.5
+
+
+def test_per_read_timeout_still_ends_a_silent_connection(tmp_path,monkeypatch):
+    # The whole-request budget (10 s here) never stretches the 2 s per-read timeout:
+    # a 3 s per-read timeout would fail the upper bound (0.8 s scheduling allowance).
+    with in_process(tmp_path,monkeypatch,deadline=10) as (server,took,worker):
+        with socket.create_connection(('127.0.0.1',server.server_port)) as sock:
+            sock.sendall(b'GET /');worker.join(timeout=8)
+        assert took and 1.5<=took[0]<2.8
+
+
+def test_version_less_or_hostless_requests_cannot_act_even_with_the_token(tmp_path):
+    with running(tmp_path) as c:
+        host,port=c.host.split(':')
+        before=c.files()
+        def raw(text):
+            with socket.create_connection((host,int(port))) as sock:
+                sock.sendall(text.encode());answer=b''
+                while piece:=sock.recv(4096): answer+=piece  # headers and body can arrive apart
+                return answer
+        # Version-less action requests: no Stop, no rerun.
+        for route in ['/stop','/rerun']:
+            answer=raw(f'POST {route}?{c.query}\r\n\r\n')
+            assert b'Rejected' in answer.title() and b'stopped' not in answer
+        # A valid token does not make up for a missing Host header.
+        assert raw(f'GET /?{c.query} HTTP/1.0\r\n\r\n').startswith(b'HTTP/1.0 403')
+        answer=raw(f'POST /stop?{c.query} HTTP/1.0\r\nOrigin: {c.origin}\r\n'
+                   'Content-Type: application/yaml\r\nContent-Length: 0\r\n\r\n')
+        assert answer.startswith(b'HTTP/1.0 403')
+        # The server is still up and nothing was rewritten.
+        assert c.process.poll() is None and c.request()[0]==200
+        assert c.files()==before
